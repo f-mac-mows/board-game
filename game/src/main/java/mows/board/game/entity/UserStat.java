@@ -43,5 +43,18 @@ public class UserStat {
     private Long exp = 0L;
 
     @Builder.Default
+    private Integer wins = 0;
+
+    @Builder.Default
+    private Integer lossess = 0;
+
+    @Builder.Default
+    private Integer draws = 0;
+
+    @Builder.Default
     private Integer mmr = 1000;
+
+    public void addWin() { this.wins++; this.mmr += 20; this.exp += 100; }
+    public void addLoss() { this.lossess++; this.mmr = Math.max(0, this.mmr - 15); this.exp += 30; }
+    public void addDraw() { this.draws++; this.exp += 50; }
 }

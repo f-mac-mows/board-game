@@ -3,6 +3,8 @@ package mows.board.game.entity;
 import java.time.LocalDateTime;
 
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -13,6 +15,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import mows.board.game.type.GameType;
 
 @Entity
 @Table(name = "game_rooms")
@@ -27,8 +30,11 @@ public class GameRoom {
     
     private String title;
     private String hostNickname;
-    private int maxPlayers;
 
+    @Enumerated(EnumType.STRING)
+    private GameType gameType;
+
+    private int maxPlayers;
     @Builder.Default
     private int currentPlayers = 1;
 

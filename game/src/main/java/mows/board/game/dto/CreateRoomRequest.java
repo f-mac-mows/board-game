@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import mows.board.game.type.GameType;
 
 @Getter
 @NoArgsConstructor
@@ -11,5 +12,5 @@ import lombok.NoArgsConstructor;
 @Builder
 public class CreateRoomRequest {
     String title;
-    int maxPlayers;
+    GameType gameType;
 }

@@ -13,6 +13,7 @@ import mows.board.game.dto.CreateRoomRequest;
 import mows.board.game.dto.GameMessage;
 import mows.board.game.entity.GameRoom;
 import mows.board.game.repository.GameRoomRepository;
+import mows.board.game.type.GameType;
 
 @Service
 @RequiredArgsConstructor
@@ -36,10 +37,13 @@ public class GameRoomService {
     public GameRoom createRoom(CreateRoomRequest dto, String nickname) {
         validateUserNotInAnyRoom(nickname); // 중복 체크
 
+        GameType type = dto.getGameType();
+
         GameRoom room = GameRoom.builder()
                         .title(dto.getTitle())
                         .hostNickname(nickname)
-                        .maxPlayers(dto.getMaxPlayers())
+                        .gameType(type)
+                        .maxPlayers(type.getMaxPlayers())
                         .build();
         GameRoom savedRoom = gameRoomRepository.save(room);
         
