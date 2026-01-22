@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import mows.board.game.dto.EmailRequest;
 import mows.board.game.dto.EmailVerifyRequest;
@@ -29,14 +30,14 @@ public class AuthController {
 
     // 인증 번호 발송
     @PostMapping("/email-request")
-    public ResponseEntity<String> requestEmailAuth(@RequestBody EmailRequest request) {
+    public ResponseEntity<String> requestEmailAuth(@Valid @RequestBody EmailRequest request) {
         emailService.sendVerificationEmail(request.getEmail());
         return ResponseEntity.ok("인증 번호가 발송되었습니다.");
     }
 
     // 인증 번호 확인
     @PostMapping("/email-verify")
-    public ResponseEntity<Boolean> verifyEmail(@RequestBody EmailVerifyRequest request) {
+    public ResponseEntity<Boolean> verifyEmail(@Valid @RequestBody EmailVerifyRequest request) {
         boolean isVerified = emailService.verifyCode(request.getEmail(), request.getCode());
         if (isVerified) {
             return ResponseEntity.ok(true);
@@ -46,13 +47,13 @@ public class AuthController {
     }
     
     @PostMapping("/signup")
-    public ResponseEntity<String> signup(@RequestBody SignUpRequest dto) {
+    public ResponseEntity<String> signup(@Valid @RequestBody SignUpRequest dto) {
         userService.register(dto.getEmail(), dto.getPassword(), dto.getNickname());
         return ResponseEntity.ok("회원가입 성공!");
     }
 
     @PostMapping("/login")
-    public ResponseEntity<String> login(@RequestBody LoginRequest dto) {
+    public ResponseEntity<String> login(@Valid @RequestBody LoginRequest dto) {
         String token = userService.login(dto.getEmail(), dto.getPassword());
         return ResponseEntity.ok(token);
     }

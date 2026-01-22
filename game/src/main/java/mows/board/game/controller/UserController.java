@@ -9,7 +9,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.transaction.Transactional;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import mows.board.game.dto.CreateNicknameRequest;
 import mows.board.game.dto.UserProfileReponse;
 import mows.board.game.entity.User;
 import mows.board.game.repository.UserRepository;
@@ -25,17 +27,17 @@ public class UserController {
     
     @PatchMapping("/nickname")
     @Transactional
-    public ResponseEntity<String> updateNickname(@RequestBody String nickname,
+    public ResponseEntity<String> updateNickname(@Valid @RequestBody CreateNicknameRequest nickname,
                                                 @AuthenticationPrincipal String email) {
 
-        if (userRepository.existsByNickname(nickname)) {
+        if (userRepository.existsByNickname(nickname.getNickname())) {
             return ResponseEntity.badRequest().body("이미 사용 중인 닉네임입니다.");
         }
 
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
 
-        user.updateNickname(nickname);
+        user.updateNickname(nickname.getNickname());
         
         return ResponseEntity.ok("닉네임 설정 완료");
     }

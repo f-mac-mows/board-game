@@ -28,10 +28,16 @@ public class UserService {
 
     @Transactional
     public void register(String email, String password, String nickname) {
+        // 길이 검증
+        if (email.length() > 50 || nickname.length() > 16 || password.length() > 20) {
+            throw new IllegalArgumentException("입력 값이 허용 범위를 초과했습니다.");
+        }
+
         // 닉네임 중복 확인
         if (userRepository.existsByNickname(nickname)) {
             throw new IllegalArgumentException("이미 사용 중인 닉네임입니다");
         }
+        
         // 1. 중복 가입 확인
         if (userRepository.findByEmail(email).isPresent()) {
             throw new RuntimeException("이미 존재하는 이메일입니다.");

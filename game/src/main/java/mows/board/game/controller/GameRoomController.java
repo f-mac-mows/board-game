@@ -25,7 +25,7 @@ public class GameRoomController {
 
     // 방 생성
     @PostMapping("/create")
-    public ResponseEntity<GameRoom> createRoom(@RequestBody CreateRoomRequest dto,
+    public ResponseEntity<GameRoom> createRoom(@Valid @RequestBody CreateRoomRequest dto,
                                             @AuthenticationPrincipal String nickname) {
         return ResponseEntity.ok(gameRoomService.createRoom(dto, nickname));                       
     }
