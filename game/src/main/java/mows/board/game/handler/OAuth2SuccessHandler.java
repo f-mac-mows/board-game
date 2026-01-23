@@ -4,6 +4,8 @@ import java.io.IOException;
 
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,11 +30,24 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         
         String token = jwtTokenProvider.createToken(email);
         
+        // HttpOnly 쿠키 생성
+        ResponseCookie cookie = ResponseCookie.from("accessToken", token)
+                                            .path("/")
+                                            .httpOnly(true)
+                                            .secure(false)
+                                            .maxAge(3600)
+                                            .sameSite("Lax")
+                                            .build();
+
+        // 응답 헤더에 쿠키 추가
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+
+        // URL은 토큰 없이 리다이렉트
         String targetUrl;
         if (user.isProfileCompeted()) {
-            targetUrl = "http://localhost:3000/login-success?token=" + token;
+            targetUrl = "http://localhost:3000/";
         } else {
-            targetUrl = "http://localhost:3000/set-nickname?token=" + token;
+            targetUrl = "http://localhost:3000/set-nickname";
         }
 
         getRedirectStrategy().sendRedirect(request, response, targetUrl);
