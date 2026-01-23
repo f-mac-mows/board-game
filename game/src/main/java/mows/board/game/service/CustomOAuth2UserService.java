@@ -17,6 +17,7 @@ import mows.board.game.type.OAuthProvider;
 @RequiredArgsConstructor
 public class CustomOAuth2UserService extends DefaultOAuth2UserService {
     private final UserRepository userRepository;
+    private final UserService userService;
 
     @Override
     public OAuth2User loadUser(OAuth2UserRequest userRequest) throws OAuth2AuthenticationException {
@@ -26,15 +27,18 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
 
         // 유저가 없으면 임시 가입
         userRepository.findByEmail(email)
-                .orElseGet(() -> userRepository.save(User.builder()
+                .orElseGet(() -> {
+                    User newUser = userRepository.save(User.builder()
                         .email(email)
                         .password(UUID.randomUUID().toString())
                         .nickname("TEMP_" + UUID.randomUUID().toString().substring(0, 8))
                         .oauthProvider(OAuthProvider.GOOGLE)
                         .oauthId(oauthId)
                         .isProfileCompleted(false)
-                        .build()));
-        
+                        .build());
+                    userService.initializeUserResources(newUser);
+                    return newUser;
+                });
         return oAuth2User;
     }
 }

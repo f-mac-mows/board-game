@@ -52,7 +52,12 @@ public class UserService {
                 .build();
         userRepository.save(user);
 
-        // 3. 초기 자산 설정
+        initializeUserResources(user);
+    }
+
+    @Transactional
+    public void initializeUserResources(User user) {
+        // 1. 초기 자산 설정
         UserAsset asset = UserAsset.builder()
                 .user(user)
                 .gold(1000L)
@@ -60,7 +65,7 @@ public class UserService {
                 .build();
         userAssetRepository.save(asset);
 
-        // 4. 게임별 초기 스탯 생성
+        // 2. 게임별 초기 스탯 생성
         for (GameType type : GameType.values()) {
             UserStat stat = UserStat.builder()
                     .user(user)
@@ -87,10 +92,22 @@ public class UserService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다,"));
 
+        UserAsset asset = userAssetRepository.findByUser(user)
+            .orElseThrow();
+        
+        UserStat yachtStat = userStatRepository.findByUserAndGameType(user, GameType.YACHT)
+            .orElseThrow();
+        
+        if (asset == null && yachtStat == null) {
+            initializeUserResources(user);
+        }
+
         return UserProfileReponse.builder()
                 .email(user.getEmail())
                 .nickname(user.getNickname())
                 .createdAt(user.getCreatedAt())
+                .asset(asset)
+                .stat(yachtStat)
                 .build();
     }
 
