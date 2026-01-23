@@ -47,7 +47,7 @@ public class User {
     private String oauthId;
 
     @Builder.Default
-    private boolean isProfileCompeted = false;
+    private boolean isProfileCompleted = false;
 
     @CreationTimestamp
     private LocalDateTime createdAt;
@@ -57,6 +57,6 @@ public class User {
 
     public void updateNickname(String nickname) {
         this.nickname = nickname;
-        this.isProfileCompeted = true;
+        this.isProfileCompleted = true;
     }
 }

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import lombok.RequiredArgsConstructor;
 import mows.board.game.entity.User;
 import mows.board.game.repository.UserRepository;
+import mows.board.game.type.OAuthProvider;
 
 @Service
 @RequiredArgsConstructor
@@ -21,12 +22,16 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
     public OAuth2User loadUser(OAuth2UserRequest userRequest) throws OAuth2AuthenticationException {
         OAuth2User oAuth2User = super.loadUser(userRequest);
         String email = oAuth2User.getAttribute("email");
+        String oauthId = oAuth2User.getName();
 
         // 유저가 없으면 임시 가입
         userRepository.findByEmail(email)
                 .orElseGet(() -> userRepository.save(User.builder()
                         .email(email)
+                        .password(UUID.randomUUID().toString())
                         .nickname("TEMP_" + UUID.randomUUID().toString().substring(0, 8))
+                        .oauthProvider(OAuthProvider.GOOGLE)
+                        .oauthId(oauthId)
                         .isProfileCompeted(false)
                         .build()));
         

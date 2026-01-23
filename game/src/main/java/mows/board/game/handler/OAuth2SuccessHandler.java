@@ -26,6 +26,7 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
                                         Authentication authentication) throws IOException {
         OAuth2User oAuth2User = (OAuth2User) authentication.getPrincipal();
         String email = oAuth2User.getAttribute("email");
+
         User user = userRepository.findByEmail(email).orElseThrow();
         
         String token = jwtTokenProvider.createToken(email);
@@ -44,7 +45,7 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
 
         // URL은 토큰 없이 리다이렉트
         String targetUrl;
-        if (user.isProfileCompeted()) {
+        if (user.isProfileCompleted()) {
             targetUrl = "http://localhost:3000/";
         } else {
             targetUrl = "http://localhost:3000/set-nickname";
