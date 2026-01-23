@@ -2,6 +2,7 @@ package mows.board.game.controller;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,17 +28,27 @@ public class UserController {
     
     @PatchMapping("/nickname")
     @Transactional
-    public ResponseEntity<String> updateNickname(@Valid @RequestBody CreateNicknameRequest nickname,
-                                                @AuthenticationPrincipal String email) {
-
-        if (userRepository.existsByNickname(nickname.getNickname())) {
-            return ResponseEntity.badRequest().body("이미 사용 중인 닉네임입니다.");
+    public ResponseEntity<String> updateNickname(@Valid @RequestBody CreateNicknameRequest request,
+                                                @AuthenticationPrincipal Object principal) {
+        
+        String email;
+        if (principal instanceof OAuth2User) {
+            email = ((OAuth2User) principal).getAttribute("email");
+        } else if (principal instanceof String) {
+            email = (String) principal;
+        } else {
+            throw new IllegalArgumentException("지원하지 않는 인증 방식입니다.");
         }
 
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+        
+        if (userRepository.existsByNickname(request.getNickname())) {
+            return ResponseEntity.badRequest().body("이미 사용 중인 닉네임입니다.");
+        }
 
-        user.updateNickname(nickname.getNickname());
+        user.updateNickname(request.getNickname());
+        user.setProfileCompleted(true);
         
         return ResponseEntity.ok("닉네임 설정 완료");
     }
