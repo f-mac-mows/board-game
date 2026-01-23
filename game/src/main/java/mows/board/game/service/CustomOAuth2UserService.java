@@ -32,7 +32,7 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
                         .nickname("TEMP_" + UUID.randomUUID().toString().substring(0, 8))
                         .oauthProvider(OAuthProvider.GOOGLE)
                         .oauthId(oauthId)
-                        .isProfileCompeted(false)
+                        .isProfileCompleted(false)
                         .build()));
         
         return oAuth2User;
