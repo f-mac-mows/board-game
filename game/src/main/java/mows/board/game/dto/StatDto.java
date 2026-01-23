@@ -9,5 +9,5 @@ public class StatDto {
     private Integer mmr;
     private Integer wins;
     private Integer draws;
-    private Integer lossess;
+    private Integer losses;
 }

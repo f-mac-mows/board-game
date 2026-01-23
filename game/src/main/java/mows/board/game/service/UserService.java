@@ -117,7 +117,7 @@ public class UserService {
                     .mmr(yachtStat.getMmr())
                     .wins(yachtStat.getWins())
                     .draws(yachtStat.getDraws())
-                    .lossess(yachtStat.getLossess())
+                    .losses(yachtStat.getLosses())
                     .build())
                 .build();
     }

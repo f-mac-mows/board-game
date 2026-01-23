@@ -46,7 +46,7 @@ public class UserStat {
     private Integer wins = 0;
 
     @Builder.Default
-    private Integer lossess = 0;
+    private Integer losses = 0;
 
     @Builder.Default
     private Integer draws = 0;
@@ -55,6 +55,6 @@ public class UserStat {
     private Integer mmr = 1000;
 
     public void addWin() { this.wins++; this.mmr += 20; this.exp += 100; }
-    public void addLoss() { this.lossess++; this.mmr = Math.max(0, this.mmr - 15); this.exp += 30; }
+    public void addLoss() { this.losses++; this.mmr = Math.max(0, this.mmr - 15); this.exp += 30; }
     public void addDraw() { this.draws++; this.exp += 50; }
 }
