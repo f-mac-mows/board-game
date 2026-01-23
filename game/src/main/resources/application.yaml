@@ -45,6 +45,7 @@ spring:
           google:
             client-id: ${CLIENT_ID}
             client-secret: ${CLIENT_SECRET}
+            redirect-uri: "http://mows-game.test.com:8080/login/oauth2/code/google"
             scope:
               - email
               - profile
