@@ -6,6 +6,8 @@ import org.springframework.stereotype.Service;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import mows.board.game.config.JwtTokenProvider;
+import mows.board.game.dto.AssetDto;
+import mows.board.game.dto.StatDto;
 import mows.board.game.dto.UserProfileReponse;
 import mows.board.game.entity.User;
 import mows.board.game.entity.UserAsset;
@@ -106,8 +108,17 @@ public class UserService {
                 .email(user.getEmail())
                 .nickname(user.getNickname())
                 .createdAt(user.getCreatedAt())
-                .asset(asset)
-                .stat(yachtStat)
+                .asset(AssetDto.builder()
+                    .gold(asset.getGold())
+                    .point(asset.getPoint())
+                    .build())
+                .stat(StatDto.builder()
+                    .level(yachtStat.getLevel())
+                    .mmr(yachtStat.getMmr())
+                    .wins(yachtStat.getWins())
+                    .draws(yachtStat.getDraws())
+                    .lossess(yachtStat.getLossess())
+                    .build())
                 .build();
     }
 

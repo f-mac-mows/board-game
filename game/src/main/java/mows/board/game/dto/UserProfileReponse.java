@@ -6,9 +6,6 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import mows.board.game.entity.UserAsset;
-import mows.board.game.entity.UserStat;
-
 @Getter
 @NoArgsConstructor
 @AllArgsConstructor
@@ -18,7 +15,7 @@ public class UserProfileReponse{
     String nickname;
     LocalDateTime createdAt;
 
-    UserAsset asset;
+    AssetDto asset;
 
-    UserStat stat;
+    StatDto stat;
 }
