@@ -51,7 +51,7 @@ public class GameRoomService {
         GameRoom savedRoom = gameRoomRepository.save(room);
         
         // Redis에 유저 상태 저장
-        redisTemplate.opsForValue().set(USER_ROOM_KEY + nickname, savedRoom.getId(), 24, TimeUnit.HOURS);
+        redisTemplate.opsForValue().set(USER_ROOM_KEY + nickname, savedRoom.getId().toString(), 24, TimeUnit.HOURS);
 
         return GameRoomResponse.from(savedRoom);
     }
@@ -72,7 +72,7 @@ public class GameRoomService {
 
         room.join();
 
-        redisTemplate.opsForValue().set(USER_ROOM_KEY + nickname, roomId, 24, TimeUnit.HOURS);
+        redisTemplate.opsForValue().set(USER_ROOM_KEY + nickname, roomId.toString(), 24, TimeUnit.HOURS);
         
         // 알림 전송: /topic/room/{roomId}
         sendRoomMessage(roomId, nickname, GameMessage.MessageType.ENTER, nickname + "님이 입장하셨습니다.", room.getCurrentPlayers());
