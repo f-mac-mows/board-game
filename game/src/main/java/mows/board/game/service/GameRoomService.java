@@ -11,8 +11,10 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import mows.board.game.dto.CreateRoomRequest;
 import mows.board.game.dto.GameMessage;
+import mows.board.game.dto.GameRoomResponse;
 import mows.board.game.entity.GameRoom;
 import mows.board.game.repository.GameRoomRepository;
+import mows.board.game.type.GameStatus;
 import mows.board.game.type.GameType;
 
 @Service
@@ -34,7 +36,7 @@ public class GameRoomService {
     }
 
     @Transactional
-    public GameRoom createRoom(CreateRoomRequest dto, String nickname) {
+    public GameRoomResponse createRoom(CreateRoomRequest dto, String nickname) {
         validateUserNotInAnyRoom(nickname); // 중복 체크
 
         GameType type = dto.getGameType();
@@ -44,17 +46,21 @@ public class GameRoomService {
                         .hostNickname(nickname)
                         .gameType(type)
                         .maxPlayers(type.getMaxPlayers())
+                        .status(GameStatus.WAITING)
                         .build();
         GameRoom savedRoom = gameRoomRepository.save(room);
         
         // Redis에 유저 상태 저장
         redisTemplate.opsForValue().set(USER_ROOM_KEY + nickname, savedRoom.getId(), 24, TimeUnit.HOURS);
 
-        return savedRoom;
+        return GameRoomResponse.from(savedRoom);
     }
 
-    public List<GameRoom> getAllWaitingRooms() {
-        return gameRoomRepository.findByIsStartedFalse();
+    public List<GameRoomResponse> getAllWaitingRooms() {
+        return gameRoomRepository.findAllByStatusNotOrderByStatusDescCreatedAtDesc(GameStatus.FINISHED)
+                .stream()
+                .map(GameRoomResponse::from)
+                .toList();
     }
 
     @Transactional
@@ -69,39 +75,26 @@ public class GameRoomService {
         redisTemplate.opsForValue().set(USER_ROOM_KEY + nickname, roomId, 24, TimeUnit.HOURS);
         
         // 알림 전송: /topic/room/{roomId}
-        GameMessage enterMessage = GameMessage.builder()
-                .type(GameMessage.MessageType.ENTER)
-                .roomId(roomId)
-                .sender(nickname)
-                .message(nickname + "님이 입장하셨습니다.")
-                .currentPlayers(room.getCurrentPlayers())
-                .build();
-
-        messagingTemplate.convertAndSend("/topic/room/" + roomId, enterMessage);
+        sendRoomMessage(roomId, nickname, GameMessage.MessageType.ENTER, nickname + "님이 입장하셨습니다.", room.getCurrentPlayers());
     }
 
     @Transactional
     public void leaveRoom(Long roomId, String nickname) {
-        GameRoom room = gameRoomRepository.findById(roomId).orElseThrow();
-        room.leave();
+        GameRoom room = gameRoomRepository.findById(roomId).orElse(null);
 
         // Redis에서 유저 상태 삭제
         redisTemplate.delete(USER_ROOM_KEY + nickname);
 
-        // 퇴장 알림 + 인원 감소 반영
-        GameMessage leaveMessage = GameMessage.builder()
-                .type(GameMessage.MessageType.LEAVE)
-                .roomId(roomId)
-                .sender(nickname)
-                .message(nickname + "님이 나갔습니다.")
-                .currentPlayers(room.getCurrentPlayers())
-                .build();
+        if (room != null) {
+            room.leave();
 
-        messagingTemplate.convertAndSend("/topic/room/" + roomId, leaveMessage);
-    }
-
-    public void sendChatMessage(GameMessage message) {
-        messagingTemplate.convertAndSend("/topic/room/" + message.getRoomId(), message);
+            if (room.getCurrentPlayers() <= 0) {
+                gameRoomRepository.delete(room);
+            } else {
+                // 퇴장 알림 + 인원 감소 반영
+                sendRoomMessage(roomId, nickname, GameMessage.MessageType.LEAVE, nickname + "님이 나갔습니다.", room.getCurrentPlayers());
+            }
+        }
     }
 
     @Transactional
@@ -118,13 +111,21 @@ public class GameRoomService {
         room.start();
 
         // 모든 참가자에게 실시간 알림
-        GameMessage startMessage = GameMessage.builder()
-                .type(GameMessage.MessageType.TALK)
-                .roomId(roomId)
-                .sender("SYSTEM")
-                .message("게이이 곧 시작됩니다!")
-                .build();
+        sendRoomMessage(roomId, "SYSTEM", GameMessage.MessageType.TALK, "게임이 곧 시작됩니다!", room.getCurrentPlayers());
+    }
 
-        messagingTemplate.convertAndSend("/topic/room/" + roomId, startMessage);
+    public void sendChatMessage(GameMessage message) {
+        messagingTemplate.convertAndSend("/topic/room/" + message.getRoomId(), message);
+    }
+
+    private void sendRoomMessage(Long roomId, String sender, GameMessage.MessageType type, String message, int currentPlayers) {
+        GameMessage gameMessage = GameMessage.builder()
+                .type(type)
+                .roomId(roomId)
+                .sender(sender)
+                .message(message)
+                .currentPlayers(currentPlayers)
+                .build();
+        messagingTemplate.convertAndSend("/topic/room/" + roomId, gameMessage);
     }
 }

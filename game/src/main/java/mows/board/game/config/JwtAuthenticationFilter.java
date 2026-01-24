@@ -38,11 +38,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
 
-            String nickname = jwtTokenProvider.getNickname(token);
+            String email = jwtTokenProvider.getEmail(token);
 
             // 3. 인증 정보 생성
             UsernamePasswordAuthenticationToken authentication =
-                new UsernamePasswordAuthenticationToken(nickname, null, Collections.emptyList());
+                new UsernamePasswordAuthenticationToken(email, null, Collections.emptyList());
 
             // 4. 스프링 시큐리티 컨텍스트에 인증 정보 저장
             SecurityContextHolder.getContext().setAuthentication(authentication);

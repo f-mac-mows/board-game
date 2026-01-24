@@ -5,7 +5,8 @@ import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import mows.board.game.entity.GameRoom;
+import mows.board.game.type.GameStatus;
 
 public interface GameRoomRepository extends JpaRepository<GameRoom, Long> {
-    List<GameRoom> findByIsStartedFalse();
+    List<GameRoom> findAllByStatusNotOrderByStatusDescCreatedAtDesc(GameStatus status);
 }

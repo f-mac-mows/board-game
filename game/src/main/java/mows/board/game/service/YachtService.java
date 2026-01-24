@@ -56,6 +56,7 @@ public class YachtService {
                 .gameRoom(room)
                 .turnNickname(participants.get(0))
                 .diceValues("e,e,e,e,e")
+                .status(GameStatus.IN_PROGRESS)
                 .build();
         yachtGameRepository.save(game);
 
@@ -157,6 +158,11 @@ public class YachtService {
     
         game.setStatus(GameStatus.FINISHED);
         game.setWinnerNickname(winner);
+
+        GameRoom room = game.getGameRoom();
+        if (room != null) {
+            room.backToWaiting();
+        }
 
         // 유저 전적 및 자산 업데이트
         for (YachtScoreCard card : cards) {

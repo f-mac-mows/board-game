@@ -30,7 +30,7 @@ public class WebsocketEventListener {
 
             // 상대에게 퇴장 알림 전송
             YachtEvent disconnectEvent = YachtEvent.builder()
-                    .type(YachtEvent.EventType.USER_DISCONNETED)
+                    .type(YachtEvent.EventType.USER_DISCONNECTED)
                     .sender("SYSTEM")
                     .data(nickname + "님의 연결이 끊겼습니다.")
                     .build();
