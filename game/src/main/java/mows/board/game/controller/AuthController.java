@@ -18,7 +18,7 @@ import mows.board.game.dto.EmailRequest;
 import mows.board.game.dto.EmailVerifyRequest;
 import mows.board.game.dto.LoginRequest;
 import mows.board.game.dto.SignUpRequest;
-import mows.board.game.dto.UserProfileReponse;
+import mows.board.game.dto.UserProfileResponse;
 import mows.board.game.service.EmailService;
 import mows.board.game.service.LogoutService;
 import mows.board.game.service.UserService;
@@ -57,7 +57,7 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<UserProfileReponse> login(@Valid @RequestBody LoginRequest dto, HttpServletResponse response) {
+    public ResponseEntity<UserProfileResponse> login(@Valid @RequestBody LoginRequest dto, HttpServletResponse response) {
         String token = userService.login(dto.getEmail(), dto.getPassword());
         ResponseCookie cookie = ResponseCookie.from("accessToken", token)
             .domain("test.com")

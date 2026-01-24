@@ -6,9 +6,7 @@ import org.springframework.stereotype.Service;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import mows.board.game.config.JwtTokenProvider;
-import mows.board.game.dto.AssetDto;
-import mows.board.game.dto.StatDto;
-import mows.board.game.dto.UserProfileReponse;
+import mows.board.game.dto.UserProfileResponse;
 import mows.board.game.entity.User;
 import mows.board.game.entity.UserAsset;
 import mows.board.game.entity.UserStat;
@@ -50,6 +48,7 @@ public class UserService {
                 .email(email)
                 .password(passwordEncoder.encode(password))
                 .nickname(nickname)
+                .isProfileCompleted(true)
                 .oauthProvider(OAuthProvider.LOCAL)
                 .build();
         userRepository.save(user);
@@ -59,21 +58,24 @@ public class UserService {
 
     @Transactional
     public void initializeUserResources(User user) {
-        // 1. 초기 자산 설정
-        UserAsset asset = UserAsset.builder()
-                .user(user)
-                .gold(1000L)
-                .point(0L)
-                .build();
-        userAssetRepository.save(asset);
-
-        // 2. 게임별 초기 스탯 생성
-        for (GameType type : GameType.values()) {
-            UserStat stat = UserStat.builder()
+        // 1. 혹시나 동시에 두 번 호출될 경우를 대비해 한 번 더 체크
+        if (!userAssetRepository.existsByUser(user)) {
+            UserAsset asset = UserAsset.builder()
                     .user(user)
-                    .gameType(type)
+                    .gold(1000L)
+                    .point(0L)
                     .build();
-            userStatRepository.save(stat);
+            userAssetRepository.save(asset);
+        }
+
+        for (GameType type : GameType.values()) {
+            if (!userStatRepository.existsByUserAndGameType(user, type)) {
+                UserStat stat = UserStat.builder()
+                        .user(user)
+                        .gameType(type)
+                        .build();
+                userStatRepository.save(stat);
+            }
         }
     }
 
@@ -90,36 +92,37 @@ public class UserService {
         return jwtTokenProvider.createToken(user.getEmail());
     }
 
-    public UserProfileReponse getUserProfile(String email) {
+    @Transactional
+    public void completeProfile(String email, String nickname) {
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다,"));
+                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
 
-        UserAsset asset = userAssetRepository.findByUser(user)
-            .orElseThrow();
-        
-        UserStat yachtStat = userStatRepository.findByUserAndGameType(user, GameType.YACHT)
-            .orElseThrow();
-        
-        if (asset == null && yachtStat == null) {
-            initializeUserResources(user);
+        if (user.isProfileCompleted()) {
+            throw new IllegalStateException("이미 프로필 설정이 완료된 사용자입니다.");
         }
 
-        return UserProfileReponse.builder()
-                .email(user.getEmail())
-                .nickname(user.getNickname())
-                .createdAt(user.getCreatedAt())
-                .asset(AssetDto.builder()
-                    .gold(asset.getGold())
-                    .point(asset.getPoint())
-                    .build())
-                .stat(StatDto.builder()
-                    .level(yachtStat.getLevel())
-                    .mmr(yachtStat.getMmr())
-                    .wins(yachtStat.getWins())
-                    .draws(yachtStat.getDraws())
-                    .losses(yachtStat.getLosses())
-                    .build())
-                .build();
+        if (userRepository.existsByNickname(nickname)) {
+            throw new IllegalArgumentException("이미 사용 중인 닉네임입니다.");
+        }
+
+        // 1. 닉네임 설정 및 완료 플래그 변경
+        user.updateNickname(nickname);
+        user.setProfileCompleted(true);
+        
+        // 2. 닉네임이 생겼을 때 비로소 게임에 필요한 자원들을 생성해줌
+        initializeUserResources(user);
+    }
+
+    public UserProfileResponse getUserProfile(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+
+        UserAsset asset = userAssetRepository.findByUser(user)
+                .orElseThrow(() -> new IllegalStateException("자산 정보가 생성되지 않은 유저입니다."));
+        UserStat yachtStat = userStatRepository.findByUserAndGameType(user, GameType.YACHT)
+                .orElseThrow(() -> new IllegalStateException("게임 스탯이 생성되지 않은 유저입니다."));
+
+        return UserProfileResponse.of(user, asset, yachtStat);
     }
 
     public Boolean checkNickname(String nickname) {

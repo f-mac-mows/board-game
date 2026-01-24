@@ -13,9 +13,7 @@ import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import mows.board.game.dto.CreateNicknameRequest;
-import mows.board.game.dto.UserProfileReponse;
-import mows.board.game.entity.User;
-import mows.board.game.repository.UserRepository;
+import mows.board.game.dto.UserProfileResponse;
 import mows.board.game.service.UserService;
 
 @RestController
@@ -24,7 +22,6 @@ import mows.board.game.service.UserService;
 public class UserController {
 
     private final UserService userService;
-    private final UserRepository userRepository;
     
     @PatchMapping("/nickname")
     @Transactional
@@ -40,22 +37,13 @@ public class UserController {
             throw new IllegalArgumentException("지원하지 않는 인증 방식입니다.");
         }
 
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
-        
-        if (userRepository.existsByNickname(request.getNickname())) {
-            return ResponseEntity.badRequest().body("이미 사용 중인 닉네임입니다.");
-        }
-
-        user.updateNickname(request.getNickname());
-        user.setProfileCompleted(true);
-        
+        userService.completeProfile(email, request.getNickname());
         return ResponseEntity.ok("닉네임 설정 완료");
     }
 
     @GetMapping("/me")
-    public ResponseEntity<UserProfileReponse> getMyInfo(@AuthenticationPrincipal String email) {
-        UserProfileReponse profile = userService.getUserProfile(email);
+    public ResponseEntity<UserProfileResponse> getMyInfo(@AuthenticationPrincipal String email) {
+        UserProfileResponse profile = userService.getUserProfile(email);
         return ResponseEntity.ok(profile);
     }
 }

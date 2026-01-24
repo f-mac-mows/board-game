@@ -4,7 +4,6 @@ import java.time.LocalDateTime;
 import jakarta.persistence.*;
 import lombok.*;
 import mows.board.game.type.GameType;
-import mows.board.game.dto.GameRoomResponse;
 import mows.board.game.type.GameStatus;
 
 @Entity

@@ -2,12 +2,25 @@ package mows.board.game.dto;
 
 import lombok.Builder;
 import lombok.Getter;
+import mows.board.game.entity.UserStat;
 
 @Getter @Builder
 public class StatDto {
     private Integer level;
+    private Long exp;
     private Integer mmr;
     private Integer wins;
     private Integer draws;
     private Integer losses;
+
+    public static StatDto from(UserStat stat) {
+    if (stat == null) return null;
+    return StatDto.builder()
+            .level(stat.getLevel())
+            .exp(stat.getExp())
+            .wins(stat.getWins())
+            .draws(stat.getDraws())
+            .losses(stat.getLosses())
+            .build();
+}
 }

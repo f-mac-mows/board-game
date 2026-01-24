@@ -59,6 +59,10 @@ public class YachtInterceptor implements ChannelInterceptor{
                 accessor.getSessionAttributes().put("gameId", gameId);
             }
 
+            if (accessor.getUser() != null) {
+                accessor.getSessionAttributes().put("email", accessor.getUser().getName());
+            }
+            
             // CONNECT 시점에 넣어둔 nickname을 가져와서 재할당
             String nickname = (String) accessor.getSessionAttributes().get("nickname");
             if (nickname != null) {

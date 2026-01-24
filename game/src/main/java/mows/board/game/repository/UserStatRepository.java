@@ -10,4 +10,5 @@ import mows.board.game.type.GameType;
 
 public interface UserStatRepository extends JpaRepository<UserStat, Long> {
     Optional<UserStat> findByUserAndGameType(User user, GameType gameType);
+    boolean existsByUserAndGameType(User user, GameType gameType);
 }
