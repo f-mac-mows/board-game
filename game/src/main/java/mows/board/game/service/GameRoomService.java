@@ -14,6 +14,7 @@ import mows.board.game.dto.GameMessage;
 import mows.board.game.dto.GameRoomResponse;
 import mows.board.game.entity.GameRoom;
 import mows.board.game.repository.GameRoomRepository;
+import mows.board.game.repository.UserRepository;
 import mows.board.game.type.GameStatus;
 import mows.board.game.type.GameType;
 
@@ -24,6 +25,7 @@ public class GameRoomService {
     private final GameRoomRepository gameRoomRepository;
     private final RedisTemplate<String, Object> redisTemplate;
     private final SimpMessagingTemplate messagingTemplate;
+    private final UserRepository userRepository;
 
     // Redis 키 접두사
     private static final String USER_ROOM_KEY = "user_at_room:";
@@ -36,7 +38,9 @@ public class GameRoomService {
     }
 
     @Transactional
-    public GameRoomResponse createRoom(CreateRoomRequest dto, String nickname) {
+    public GameRoomResponse createRoom(CreateRoomRequest dto, String email) {
+        String nickname = getNickname(email);
+
         validateUserNotInAnyRoom(nickname); // 중복 체크
 
         GameType type = dto.getGameType();
@@ -64,7 +68,9 @@ public class GameRoomService {
     }
 
     @Transactional
-    public void joinRoom(Long roomId, String nickname) {
+    public void joinRoom(Long roomId, String email) {
+        String nickname = getNickname(email);
+
         validateUserNotInAnyRoom(nickname);
 
         GameRoom room = gameRoomRepository.findById(roomId)
@@ -79,7 +85,9 @@ public class GameRoomService {
     }
 
     @Transactional
-    public void leaveRoom(Long roomId, String nickname) {
+    public void leaveRoom(Long roomId, String email) {
+        String nickname = getNickname(email);
+
         GameRoom room = gameRoomRepository.findById(roomId).orElse(null);
 
         // Redis에서 유저 상태 삭제
@@ -98,7 +106,9 @@ public class GameRoomService {
     }
 
     @Transactional
-    public void startGame(Long roomId, String hostNickname) {
+    public void startGame(Long roomId, String email) {
+        String hostNickname = getNickname(email);
+
         GameRoom room = gameRoomRepository.findById(roomId)
                 .orElseThrow(() -> new IllegalArgumentException("방을 찾을 수 없습니다."));
 
@@ -127,5 +137,11 @@ public class GameRoomService {
                 .currentPlayers(currentPlayers)
                 .build();
         messagingTemplate.convertAndSend("/topic/room/" + roomId, gameMessage);
+    }
+
+    @Transactional
+    private String getNickname(String email) {
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다.")).getNickname();
     }
 }

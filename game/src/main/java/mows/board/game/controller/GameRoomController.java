@@ -27,8 +27,8 @@ public class GameRoomController {
     // 방 생성
     @PostMapping("/create")
     public ResponseEntity<GameRoomResponse> createRoom(@Valid @RequestBody CreateRoomRequest dto,
-                                            @AuthenticationPrincipal String nickname) {
-        return ResponseEntity.ok(gameRoomService.createRoom(dto, nickname));              
+                                            @AuthenticationPrincipal String email) {
+        return ResponseEntity.ok(gameRoomService.createRoom(dto, email));              
     }
 
     // 모든 대기 중인 방 목록 조회
@@ -40,15 +40,15 @@ public class GameRoomController {
     // ID로 방 참가
     @PostMapping("/join/{roomId}")
     public ResponseEntity<String> joinRoom(@PathVariable Long roomId,
-                                        @AuthenticationPrincipal String nickname) {
-        gameRoomService.joinRoom(roomId, nickname);
+                                        @AuthenticationPrincipal String email) {
+        gameRoomService.joinRoom(roomId, email);
         return ResponseEntity.ok("방에 참가하였습니다. ID: " + roomId);
     }
 
     @PostMapping("/{roomId}/leave")
     public ResponseEntity<String> leaveRoom(@PathVariable Long roomId,
-                                        @AuthenticationPrincipal String nickname) {
-        gameRoomService.leaveRoom(roomId, nickname);
+                                        @AuthenticationPrincipal String email) {
+        gameRoomService.leaveRoom(roomId, email);
         return ResponseEntity.ok("방 퇴장 성공");
     }
 }

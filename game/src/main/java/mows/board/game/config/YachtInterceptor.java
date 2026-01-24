@@ -60,7 +60,7 @@ public class YachtInterceptor implements ChannelInterceptor{
             }
 
             if (accessor.getUser() != null) {
-                accessor.getSessionAttributes().put("email", accessor.getUser().getName());
+                accessor.getSessionAttributes().put("email", accessor.getUser());
             }
             
             // CONNECT 시점에 넣어둔 nickname을 가져와서 재할당
