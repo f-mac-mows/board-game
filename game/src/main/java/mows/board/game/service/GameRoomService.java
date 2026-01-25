@@ -1,6 +1,7 @@
 package mows.board.game.service;
 
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import org.springframework.data.redis.core.RedisTemplate;
@@ -12,9 +13,14 @@ import lombok.RequiredArgsConstructor;
 import mows.board.game.dto.CreateRoomRequest;
 import mows.board.game.dto.GameMessage;
 import mows.board.game.dto.GameRoomResponse;
+import mows.board.game.dto.PlayerInfoResponse;
+import mows.board.game.dto.RoomDetailResponse;
 import mows.board.game.entity.GameRoom;
+import mows.board.game.entity.User;
+import mows.board.game.entity.UserStat;
 import mows.board.game.repository.GameRoomRepository;
 import mows.board.game.repository.UserRepository;
+import mows.board.game.repository.UserStatRepository;
 import mows.board.game.type.GameStatus;
 import mows.board.game.type.GameType;
 
@@ -26,15 +32,35 @@ public class GameRoomService {
     private final RedisTemplate<String, Object> redisTemplate;
     private final SimpMessagingTemplate messagingTemplate;
     private final UserRepository userRepository;
+    private final UserStatRepository userStatRepository;
 
     // Redis 키 접두사
     private static final String USER_ROOM_KEY = "user_at_room:";
+    private static final String ROOM_MEMBERS_KEY = "room:%d:members";
+    private static final String ROOM_READY_KEY = "room:%d:ready";
 
     // 참여 여부 확인
     private void validateUserNotInAnyRoom(String nickname) {
-        if (Boolean.TRUE.equals(redisTemplate.hasKey(USER_ROOM_KEY + nickname))) {
-            throw new IllegalStateException("이미 참여 중인 방이 있습니다.");
+        Object roomIdObj = redisTemplate.opsForValue().get(USER_ROOM_KEY + nickname);
+    
+    if (roomIdObj != null) {
+        Long roomId = Long.parseLong(roomIdObj.toString());
+        
+        // 1. 실제로 DB에 방이 존재하는지 확인
+        boolean roomExists = gameRoomRepository.existsById(roomId);
+        
+        // 2. Redis 멤버 리스트에 내가 실제로 들어있는지 확인
+        Boolean isMember = redisTemplate.opsForSet().isMember(String.format(ROOM_MEMBERS_KEY, roomId), nickname);
+
+        if (!roomExists || !Boolean.TRUE.equals(isMember)) {
+            // 정보가 꼬인 상태이므로 잘못된 Redis 키 삭제 후 진행 허용
+            redisTemplate.delete(USER_ROOM_KEY + nickname);
+            return;
         }
+
+        // 진짜로 참여 중인 경우에만 예외 발생
+        throw new IllegalStateException("이미 참여 중인 방이 있습니다. (방 번호: " + roomId + ")");
+    }
     }
 
     @Transactional
@@ -55,8 +81,13 @@ public class GameRoomService {
         GameRoom savedRoom = gameRoomRepository.save(room);
         
         // Redis에 유저 상태 저장
-        redisTemplate.opsForValue().set(USER_ROOM_KEY + nickname, savedRoom.getId().toString(), 24, TimeUnit.HOURS);
+        String roomKey = String.format(ROOM_MEMBERS_KEY, savedRoom.getId());
+        String readyKey = String.format(ROOM_READY_KEY, savedRoom.getId());
 
+        redisTemplate.opsForValue().set(USER_ROOM_KEY + nickname, savedRoom.getId().toString(), 24, TimeUnit.HOURS);
+        redisTemplate.opsForSet().add(roomKey, nickname);
+        redisTemplate.opsForHash().put(readyKey, nickname, true); // 방장은 자동 준비(또는 고정)
+        
         return GameRoomResponse.from(savedRoom);
     }
 
@@ -79,9 +110,23 @@ public class GameRoomService {
         room.join();
 
         redisTemplate.opsForValue().set(USER_ROOM_KEY + nickname, roomId.toString(), 24, TimeUnit.HOURS);
-        
+        redisTemplate.opsForSet().add(String.format(ROOM_MEMBERS_KEY, roomId), nickname);
+        redisTemplate.opsForHash().put(String.format(ROOM_READY_KEY, roomId), nickname, false); // 신규 유저는 비준비 상태
+
         // 알림 전송: /topic/room/{roomId}
-        sendRoomMessage(roomId, nickname, GameMessage.MessageType.ENTER, nickname + "님이 입장하셨습니다.", room.getCurrentPlayers());
+        broadcastRoomDetail(roomId);
+    }
+
+    @Transactional
+    public void toggleReady(Long roomId, String email) {
+        String nickname = getNickname(email);
+        String readyKey = String.format(ROOM_READY_KEY, roomId);
+
+        // 현재 상태 확인 후 반전
+        Boolean currentReady = (Boolean) redisTemplate.opsForHash().get(readyKey, nickname);
+        redisTemplate.opsForHash().put(readyKey, nickname, !Boolean.TRUE.equals(currentReady));
+
+        broadcastRoomDetail(roomId);
     }
 
     @Transactional
@@ -92,15 +137,19 @@ public class GameRoomService {
 
         // Redis에서 유저 상태 삭제
         redisTemplate.delete(USER_ROOM_KEY + nickname);
+        redisTemplate.opsForSet().remove(String.format(ROOM_MEMBERS_KEY, roomId), nickname);
+        redisTemplate.opsForHash().delete(String.format(ROOM_READY_KEY, roomId), nickname);
 
         if (room != null) {
             room.leave();
 
             if (room.getCurrentPlayers() <= 0) {
                 gameRoomRepository.delete(room);
+                redisTemplate.delete(String.format(ROOM_MEMBERS_KEY, roomId));
+                redisTemplate.delete(String.format(ROOM_READY_KEY, roomId));
             } else {
                 // 퇴장 알림 + 인원 감소 반영
-                sendRoomMessage(roomId, nickname, GameMessage.MessageType.LEAVE, nickname + "님이 나갔습니다.", room.getCurrentPlayers());
+                broadcastRoomDetail(roomId);
             }
         }
     }
@@ -117,11 +166,30 @@ public class GameRoomService {
             throw new IllegalStateException("방장만 게임을 시작할 수 있습니다.");
         }
 
+        if (room.getCurrentPlayers() < 2) { // 예시: 최소 2명 이상
+            throw new IllegalStateException("최소 2명 이상의 플레이어가 필요합니다.");
+        }
+
+        // 전원 준비 완료 체크
+        String readyKey = String.format(ROOM_READY_KEY, roomId);
+        // 모든 참여자의 준비 상태 가져오기
+        List<Object> readyStates = redisTemplate.opsForHash().values(readyKey);
+        
+        boolean allReady = readyStates.stream()
+                .allMatch(state -> Boolean.TRUE.equals(state));
+
+        if (!allReady) {
+            throw new IllegalStateException("모든 플레이어가 준비 상태여야 합니다.");
+        }
+
         // 상태 변경
         room.start();
 
         // 모든 참가자에게 실시간 알림
         sendRoomMessage(roomId, "SYSTEM", GameMessage.MessageType.TALK, "게임이 곧 시작됩니다!", room.getCurrentPlayers());
+
+        // 게임 시작 시 필요한 추가 브로드캐스트 (예: 게임 페이지 이동 신호)
+        messagingTemplate.convertAndSend("/topic/room/" + roomId + "/start", "START");
     }
 
     public void sendChatMessage(GameMessage message) {
@@ -143,5 +211,51 @@ public class GameRoomService {
     private String getNickname(String email) {
         return userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다.")).getNickname();
+    }
+
+    // 공통 로직 분리 (DTO 생성 전담)
+    private RoomDetailResponse createRoomDetailResponse(Long roomId) {
+        GameRoom room = gameRoomRepository.findById(roomId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 방입니다."));
+
+        Set<Object> members = redisTemplate.opsForSet().members(String.format(ROOM_MEMBERS_KEY, roomId));
+        String readyKey = String.format(ROOM_READY_KEY, roomId);
+
+        List<PlayerInfoResponse> playerInfos = (members != null) ? members.stream().map(obj -> {
+            String memberNickname = (String) obj;
+            User user = userRepository.findByNickname(memberNickname)
+                    .orElseThrow(() -> new IllegalArgumentException("유저 정보를 찾을 수 없습니다."));
+            
+            // 일단은 YACHT로 고정되어 있으나, 나중에 room.getGameType()으로 확장 가능
+            UserStat stat = userStatRepository.findByUserAndGameType(user, room.getGameType())
+                    .orElseThrow(() -> new IllegalArgumentException("유저 스텟 정보를 찾을 수 없습니다."));
+            
+            Boolean isReady = (Boolean) redisTemplate.opsForHash().get(readyKey, memberNickname);
+
+            return PlayerInfoResponse.builder()
+                    .nickname(memberNickname)
+                    .mmr(stat.getMmr())
+                    .isReady(Boolean.TRUE.equals(isReady))
+                    .isHost(memberNickname.equals(room.getHostNickname()))
+                    .build();
+        }).toList() : List.of();
+
+        return RoomDetailResponse.builder()
+                .roomId(roomId)
+                .title(room.getTitle())
+                .players(playerInfos)
+                .build();
+    }
+
+    // 실시간 브로드캐스트는 위 메서드를 호출만 함
+    private void broadcastRoomDetail(Long roomId) {
+        RoomDetailResponse detail = createRoomDetailResponse(roomId);
+        messagingTemplate.convertAndSend("/topic/room/" + roomId, detail);
+    }
+
+    // 3. 컨트롤러용 상세 조회도 위 메서드를 호출만 함
+    @Transactional
+    public RoomDetailResponse getRoomDetail(Long roomId) {
+        return createRoomDetailResponse(roomId);
     }
 }

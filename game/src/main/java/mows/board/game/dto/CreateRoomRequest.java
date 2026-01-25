@@ -16,7 +16,7 @@ import mows.board.game.type.GameType;
 public class CreateRoomRequest {
 
     @NotBlank(message = "방 제목을 입력해주세요.")
-    @Size(max = 8, message = "방제목은 8자 이하로 입력해주세요.")
+    @Size(min = 2, max = 8, message = "방제목은 2자 ~ 8자 이내로 입력해주세요.")
     String title;
     
     @NotNull
