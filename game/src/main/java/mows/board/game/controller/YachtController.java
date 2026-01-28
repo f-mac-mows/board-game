@@ -24,6 +24,7 @@ import mows.board.game.dto.ScoreRecordRequest;
 import mows.board.game.dto.YachtResultResponse;
 import mows.board.game.entity.YachtGame;
 import mows.board.game.exception.GameException;
+import mows.board.game.repository.UserRepository;
 import mows.board.game.repository.YachtGameRepository;
 import mows.board.game.service.YachtService;
 
@@ -35,13 +36,15 @@ public class YachtController {
     private final YachtGameRepository yachtGameRepository;
     private final RedisTemplate<String, Object> redisTemplate;
     private final SimpMessagingTemplate messagingTemplate;
+    private final UserRepository userRepository;
 
     @PostMapping("/{gameId}/roll")
     public ResponseEntity<DiceStatusResponse> rollDice(
             @PathVariable Long gameId,
             @RequestBody RollDiceRequest request,
-            @AuthenticationPrincipal String nickname
+            @AuthenticationPrincipal String email
     ) {
+      String nickname = userRepository.findByEmail(email).orElseThrow().getNickname();
       yachtService.rollDice(gameId, nickname, request.getKeepIndices());
       return ResponseEntity.ok().build();
     }
@@ -50,8 +53,9 @@ public class YachtController {
     public ResponseEntity<Void> recordScore(
             @PathVariable Long gameId,
             @RequestBody ScoreRecordRequest request,
-            @AuthenticationPrincipal String nickname
+            @AuthenticationPrincipal String email
     ) {
+      String nickname = userRepository.findByEmail(email).orElseThrow().getNickname();
       yachtService.recordScore(gameId, nickname, request.getCategory());
       return ResponseEntity.ok().build();
     }

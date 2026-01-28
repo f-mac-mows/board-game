@@ -13,7 +13,7 @@ import lombok.Setter;
 @Builder
 public class GameMessage {
     public enum MessageType {
-        ENTER, TALK, LEAVE
+        ENTER, TALK, LEAVE, START
     }
 
     private MessageType type;

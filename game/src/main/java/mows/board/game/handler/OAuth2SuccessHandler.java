@@ -33,7 +33,7 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         
         // HttpOnly 쿠키 생성
         ResponseCookie cookie = ResponseCookie.from("accessToken", token)
-                                            .domain("test.com")
+                                            .domain("walrung.ddns.net")
                                             .path("/")
                                             .httpOnly(true)
                                             .secure(false)
@@ -47,9 +47,9 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         // URL은 토큰 없이 리다이렉트
         String targetUrl;
         if (user.isProfileCompleted()) {
-            targetUrl = "http://mows-game-front.test.com:3000/";
+            targetUrl = "http://walrung.ddns.net:3000/";
         } else {
-            targetUrl = "http://mows-game-front.test.com:3000/set-nickname";
+            targetUrl = "http://walrung.ddns.net:3000/set-nickname";
         }
 
         getRedirectStrategy().sendRedirect(request, response, targetUrl);

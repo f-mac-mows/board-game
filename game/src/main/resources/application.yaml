@@ -1,6 +1,18 @@
+server:
+  port: 8080
+  address: 0.0.0.0
+  servlet:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
+
 spring:
   application:
     name: BoardGame
+
+  profiles:
+    active: dev
 
   # PostgreSQL 설정
   datasource:
@@ -12,7 +24,8 @@ spring:
   # MongoDB, Redis 설정
   data:
     mongodb:
-      url: mongodb://admin:linux1234@localhost:27017/admin
+      uri: mongodb://admin:linux1234@localhost:27017/game_logs?authSource=admin
+      # database 설정은 uri가 있으면 생략해도 되지만, 남겨둬도 무방합니다.
       database: game_logs
     redis:
       host: ${REDIS_HOST:localhost}
@@ -45,7 +58,7 @@ spring:
           google:
             client-id: ${CLIENT_ID}
             client-secret: ${CLIENT_SECRET}
-            redirect-uri: "http://mows-game.test.com:8080/login/oauth2/code/google"
+            redirect-uri: "http://walrung.ddns.net:8080/login/oauth2/code/google"
             scope:
               - email
               - profile

@@ -34,6 +34,8 @@ public class GameRoomService {
     private final UserRepository userRepository;
     private final UserStatRepository userStatRepository;
 
+    private final YachtService yachtService;
+
     // Redis 키 접두사
     private static final String USER_ROOM_KEY = "user_at_room:";
     private static final String ROOM_MEMBERS_KEY = "room:%d:members";
@@ -86,7 +88,7 @@ public class GameRoomService {
 
         redisTemplate.opsForValue().set(USER_ROOM_KEY + nickname, savedRoom.getId().toString(), 24, TimeUnit.HOURS);
         redisTemplate.opsForSet().add(roomKey, nickname);
-        redisTemplate.opsForHash().put(readyKey, nickname, true); // 방장은 자동 준비(또는 고정)
+        redisTemplate.opsForHash().put(readyKey, nickname, "true"); // 방장은 자동 준비(또는 고정)
         
         return GameRoomResponse.from(savedRoom);
     }
@@ -111,7 +113,7 @@ public class GameRoomService {
 
         redisTemplate.opsForValue().set(USER_ROOM_KEY + nickname, roomId.toString(), 24, TimeUnit.HOURS);
         redisTemplate.opsForSet().add(String.format(ROOM_MEMBERS_KEY, roomId), nickname);
-        redisTemplate.opsForHash().put(String.format(ROOM_READY_KEY, roomId), nickname, false); // 신규 유저는 비준비 상태
+        redisTemplate.opsForHash().put(String.format(ROOM_READY_KEY, roomId), nickname, "false"); // 신규 유저는 비준비 상태
 
         // 알림 전송: /topic/room/{roomId}
         broadcastRoomDetail(roomId);
@@ -123,8 +125,10 @@ public class GameRoomService {
         String readyKey = String.format(ROOM_READY_KEY, roomId);
 
         // 현재 상태 확인 후 반전
-        Boolean currentReady = (Boolean) redisTemplate.opsForHash().get(readyKey, nickname);
-        redisTemplate.opsForHash().put(readyKey, nickname, !Boolean.TRUE.equals(currentReady));
+        String readyStr = (String) redisTemplate.opsForHash().get(readyKey, nickname);
+        Boolean currentReady = Boolean.parseBoolean(readyStr);
+
+        redisTemplate.opsForHash().put(readyKey, nickname, String.valueOf(!currentReady));
 
         broadcastRoomDetail(roomId);
     }
@@ -176,20 +180,36 @@ public class GameRoomService {
         List<Object> readyStates = redisTemplate.opsForHash().values(readyKey);
         
         boolean allReady = readyStates.stream()
-                .allMatch(state -> Boolean.TRUE.equals(state));
+                .allMatch(state -> "true".equals(String.valueOf(state)));
 
         if (!allReady) {
             throw new IllegalStateException("모든 플레이어가 준비 상태여야 합니다.");
         }
 
+        Set<Object> members = redisTemplate.opsForSet().members(String.format(ROOM_MEMBERS_KEY, roomId));
+        List<String> participants = members.stream().map(String::valueOf).toList();
+
+        if (room.getGameType() == GameType.YACHT) {
+            yachtService.startGame(room, participants);
+        } else {
+            throw new IllegalStateException("아직 지원하지 않는 게임입니다.");
+        }
+        
         // 상태 변경
         room.start();
 
         // 모든 참가자에게 실시간 알림
         sendRoomMessage(roomId, "SYSTEM", GameMessage.MessageType.TALK, "게임이 곧 시작됩니다!", room.getCurrentPlayers());
 
+        // 시작 시그널
+        GameMessage startSignal = GameMessage.builder()
+                .type(GameMessage.MessageType.START)
+                .roomId(roomId)
+                .sender("SYSTEM")
+                .message("START_SIGNAL")
+                .build();
         // 게임 시작 시 필요한 추가 브로드캐스트 (예: 게임 페이지 이동 신호)
-        messagingTemplate.convertAndSend("/topic/room/" + roomId + "/start", "START");
+        messagingTemplate.convertAndSend("/topic/room/" + roomId, startSignal);
     }
 
     public void sendChatMessage(GameMessage message) {
@@ -230,7 +250,8 @@ public class GameRoomService {
             UserStat stat = userStatRepository.findByUserAndGameType(user, room.getGameType())
                     .orElseThrow(() -> new IllegalArgumentException("유저 스텟 정보를 찾을 수 없습니다."));
             
-            Boolean isReady = (Boolean) redisTemplate.opsForHash().get(readyKey, memberNickname);
+            String readyStr = (String) redisTemplate.opsForHash().get(readyKey, memberNickname);
+            boolean isReady = Boolean.parseBoolean(readyStr);
 
             return PlayerInfoResponse.builder()
                     .nickname(memberNickname)

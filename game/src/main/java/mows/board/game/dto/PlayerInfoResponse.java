@@ -12,6 +12,8 @@ import lombok.NoArgsConstructor;
 public class PlayerInfoResponse {
     private String nickname;
     private Integer mmr;
-    private boolean isReady;
+
+    @Builder.Default
+    private boolean isReady = false;
     private boolean isHost;
 }
