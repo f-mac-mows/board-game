@@ -25,7 +25,9 @@ public class UserProfileResponse {
 
     StatDto stat;
 
-    public static UserProfileResponse of(User user, UserAsset asset, UserStat stat) {
+    Long activeRoomId;
+
+    public static UserProfileResponse of(User user, UserAsset asset, UserStat stat, Long activeRoomId) {
         return UserProfileResponse.builder()
                 .email(user.getEmail())
                 .nickname(user.getNickname())
@@ -33,6 +35,7 @@ public class UserProfileResponse {
                 .createdAt(user.getCreatedAt())
                 .asset(AssetDto.from(asset))
                 .stat(StatDto.from(stat))
+                .activeRoomId(activeRoomId)
                 .build();
     }
 }

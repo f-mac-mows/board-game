@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -175,6 +176,12 @@ public class YachtService {
         GameRoom room = game.getGameRoom();
         if (room != null) {
             room.backToWaiting();
+            String readyKey = String.format("room:%d:ready", room.getId());
+            Set<Object> keys = redisTemplate.opsForHash().keys(readyKey);
+            for (Object key : keys) {
+                // 모든 유저의 준비 상태를 false로 변경
+                redisTemplate.opsForHash().put(readyKey, key, "false");
+            }
         }
 
         // 유저 전적 및 자산 업데이트

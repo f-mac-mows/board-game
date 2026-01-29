@@ -1,5 +1,6 @@
 package mows.board.game.service;
 
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -25,6 +26,9 @@ public class UserService {
     private final UserStatRepository userStatRepository;
     private final BCryptPasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
+    private final RedisTemplate<String, Object> redisTemplate;
+
+    private static final String USER_ROOM_KEY = "user_at_room:";
 
     @Transactional
     public void register(String email, String password, String nickname) {
@@ -122,7 +126,11 @@ public class UserService {
         UserStat yachtStat = userStatRepository.findByUserAndGameType(user, GameType.YACHT)
                 .orElseThrow(() -> new IllegalStateException("게임 스탯이 생성되지 않은 유저입니다."));
 
-        return UserProfileResponse.of(user, asset, yachtStat);
+        // Redis에서 현재 참여 중인 방 번호 가져오기
+        Object roomIdObj = redisTemplate.opsForValue().get(USER_ROOM_KEY + user.getNickname());
+        Long activeRoomId = (roomIdObj != null) ? Long.parseLong(roomIdObj.toString()) : null;
+
+        return UserProfileResponse.of(user, asset, yachtStat, activeRoomId);
     }
 
     public Boolean checkNickname(String nickname) {
