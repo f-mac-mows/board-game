@@ -20,6 +20,7 @@ import mows.board.game.dto.RoomDetailResponse;
 import mows.board.game.entity.GameRoom;
 import mows.board.game.entity.User;
 import mows.board.game.entity.UserStat;
+import mows.board.game.entity.YachtGame;
 import mows.board.game.repository.GameRoomRepository;
 import mows.board.game.repository.UserRepository;
 import mows.board.game.repository.UserStatRepository;
@@ -207,8 +208,9 @@ public class GameRoomService {
         Set<Object> members = redisTemplate.opsForSet().members(String.format(ROOM_MEMBERS_KEY, roomId));
         List<String> participants = members.stream().map(String::valueOf).toList();
 
+        YachtGame newGame;
         if (room.getGameType() == GameType.YACHT) {
-            yachtService.startGame(room, participants);
+            newGame = yachtService.startGame(room, participants);
         } else {
             throw new IllegalStateException("아직 지원하지 않는 게임입니다.");
         }
@@ -224,7 +226,7 @@ public class GameRoomService {
                 .type(GameMessage.MessageType.START)
                 .roomId(roomId)
                 .sender("SYSTEM")
-                .message("START_SIGNAL")
+                .message(String.valueOf(newGame.getId()))
                 .build();
         // 게임 시작 시 필요한 추가 브로드캐스트 (예: 게임 페이지 이동 신호)
         messagingTemplate.convertAndSend("/topic/room/" + roomId, startSignal);

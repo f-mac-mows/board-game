@@ -28,6 +28,7 @@ import mows.board.game.entity.YachtGameLog;
 import mows.board.game.entity.YachtScoreCard;
 import mows.board.game.exception.GameException;
 import mows.board.game.repository.UserRepository;
+import mows.board.game.repository.GameRoomRepository;
 import mows.board.game.repository.UserAssetRepository;
 import mows.board.game.repository.UserStatRepository;
 import mows.board.game.repository.YachtGameLogRepository;
@@ -48,19 +49,27 @@ public class YachtService {
     private final UserAssetRepository userAssetRepository;
     private final RedisTemplate<String, Object> redisTemplate;
     private final SimpMessagingTemplate messagingTemplate;
+    private final GameRoomRepository gameRoomRepository;
 
     private static final String GAME_STATUS_KEY = "yacht:status:";
     private final Random random = new Random();
 
     @Transactional
-    public void startGame(GameRoom room, List<String> participants) {
+    public YachtGame startGame(GameRoom room, List<String> participants) {
+        yachtGameRepository.findByGameRoomIdAndStatus(room.getId(), GameStatus.IN_PROGRESS)
+        .ifPresent(oldGame -> {
+            oldGame.setStatus(GameStatus.FINISHED);
+            yachtGameRepository.save(oldGame);
+        });
+
         YachtGame game = YachtGame.builder()
                 .gameRoom(room)
                 .turnNickname(participants.get(0))
                 .diceValues("e,e,e,e,e")
                 .status(GameStatus.IN_PROGRESS)
                 .build();
-        yachtGameRepository.save(game);
+
+        YachtGame savedGame = yachtGameRepository.save(game);
 
         for (String nickname : participants) {
             YachtScoreCard card = YachtScoreCard.builder()
@@ -69,6 +78,8 @@ public class YachtService {
                     .build();
             scoreCardRepository.save(card);
         }
+
+        return savedGame;
     }
 
     @Transactional
@@ -176,6 +187,8 @@ public class YachtService {
         GameRoom room = game.getGameRoom();
         if (room != null) {
             room.backToWaiting();
+            gameRoomRepository.save(room);
+
             String readyKey = String.format("room:%d:ready", room.getId());
             Set<Object> keys = redisTemplate.opsForHash().keys(readyKey);
             for (Object key : keys) {
