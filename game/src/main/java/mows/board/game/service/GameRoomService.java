@@ -142,39 +142,43 @@ public class GameRoomService {
     @Transactional
     public void leaveRoom(Long roomId, String email) {
         String nickname = getNickname(email);
-        GameRoom room = gameRoomRepository.findById(roomId).orElse(null);
-
-        // 1. Redis 데이터 정리
+        
+        // 1. 유저의 Redis 매핑을 '먼저' 지워서 이탈 방지 가드에서 해방시킴
         redisTemplate.delete(USER_ROOM_KEY + nickname);
-        redisTemplate.opsForSet().remove(String.format(ROOM_MEMBERS_KEY, roomId), nickname);
-        redisTemplate.opsForHash().delete(String.format(ROOM_READY_KEY, roomId), nickname);
+        String roomMembersKey = String.format(ROOM_MEMBERS_KEY, roomId);
+        String roomReadyKey = String.format(ROOM_READY_KEY, roomId);
+        
+        redisTemplate.opsForSet().remove(roomMembersKey, nickname);
+        redisTemplate.opsForHash().delete(roomReadyKey, nickname);
 
-        if (room != null) {
-            room.leave();
+        GameRoom room = gameRoomRepository.findById(roomId).orElse(null);
+        if (room == null) return; // 이미 방이 사라졌다면 종료
 
-            // [추가] 퇴장 메시지 전송
-            sendRoomMessage(roomId, "SYSTEM", GameMessage.MessageType.TALK, 
+        room.leave(); // DB 인원수 감소
+
+        sendRoomMessage(roomId, "SYSTEM", GameMessage.MessageType.TALK, 
                             nickname + "님이 퇴장하셨습니다.", room.getCurrentPlayers());
 
-            Set<Object> remainingMembers = redisTemplate.opsForSet().members(String.format(ROOM_MEMBERS_KEY, roomId));
+        // 2. 남은 인원 확인
+        Set<Object> remainingMembers = redisTemplate.opsForSet().members(roomMembersKey);
 
-            if (remainingMembers == null || remainingMembers.isEmpty()) {
-                gameRoomRepository.delete(room);
-                redisTemplate.delete(String.format(ROOM_MEMBERS_KEY, roomId));
-                redisTemplate.delete(String.format(ROOM_READY_KEY, roomId));
-            } else {
-                if (room.getHostNickname().equals(nickname)) {
-                    String newHost = remainingMembers.stream().map(String::valueOf).findFirst().get();
-                    room.setHostNickname(newHost);
-                    
-                    // [추가] 방장 위임 메시지 전송
-                    sendRoomMessage(roomId, "SYSTEM", GameMessage.MessageType.TALK, 
+        if (remainingMembers == null || remainingMembers.isEmpty()) {
+            // 인원이 없으면 방 완전 삭제
+            gameRoomRepository.delete(room);
+            redisTemplate.delete(roomMembersKey);
+            redisTemplate.delete(roomReadyKey);
+        } else {
+            // 남은 인원이 있으면 방장 위임 로직
+            if (room.getHostNickname().equals(nickname)) {
+                String newHost = remainingMembers.stream().map(String::valueOf).findFirst().get();
+                room.setHostNickname(newHost);
+
+                sendRoomMessage(roomId, "SYSTEM", GameMessage.MessageType.TALK, 
                                     newHost + "님이 새로운 방장이 되었습니다.", room.getCurrentPlayers());
-                }
-                broadcastRoomDetail(roomId);
             }
-            broadcastRoomList();
+            broadcastRoomDetail(roomId);
         }
+        broadcastRoomList();
     }
 
     @Transactional
@@ -213,6 +217,10 @@ public class GameRoomService {
             newGame = yachtService.startGame(room, participants);
         } else {
             throw new IllegalStateException("아직 지원하지 않는 게임입니다.");
+        }
+        
+        for (String nickname : participants) {
+            redisTemplate.opsForValue().set(USER_ROOM_KEY + nickname, String.valueOf(newGame.getId()), 24, TimeUnit.HOURS);
         }
         
         // 상태 변경

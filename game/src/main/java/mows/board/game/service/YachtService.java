@@ -5,7 +5,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Random;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -184,16 +183,23 @@ public class YachtService {
         game.setStatus(GameStatus.FINISHED);
         game.setWinnerNickname(winner);
 
+        // 방 및 유저 세션 초기화
         GameRoom room = game.getGameRoom();
         if (room != null) {
             room.backToWaiting();
             gameRoomRepository.save(room);
 
             String readyKey = String.format("room:%d:ready", room.getId());
-            Set<Object> keys = redisTemplate.opsForHash().keys(readyKey);
-            for (Object key : keys) {
-                // 모든 유저의 준비 상태를 false로 변경
-                redisTemplate.opsForHash().put(readyKey, key, "false");
+            
+            for (YachtScoreCard card : cards) {
+                String nickname = card.getNickname();
+                
+                // [중요] 1. 유저의 위치 정보를 다시 '방 번호'로 복구
+                // 게임 ID로 바뀌어 있던 유저의 상태를 다시 방 번호로 돌려줘야 AuthProvider 가드를 통과합니다.
+                redisTemplate.opsForValue().set("user_at_room:" + nickname, String.valueOf(room.getId()), 24, TimeUnit.HOURS);
+                
+                // 2. 준비 상태 초기화
+                redisTemplate.opsForHash().put(readyKey, nickname, "false");
             }
         }
 
@@ -207,6 +213,7 @@ public class YachtService {
                 .timestamp(LocalDateTime.now()).build());
 
         redisTemplate.delete(GAME_STATUS_KEY + game.getId());
+        redisTemplate.delete("yacht:timer:" + game.getId());
     }
 
     @Transactional
