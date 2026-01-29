@@ -222,7 +222,7 @@ public class GameRoomService {
         }
         
         for (String nickname : participants) {
-            redisTemplate.opsForValue().set(USER_ROOM_KEY + nickname, String.valueOf(newGame.getId()), 24, TimeUnit.HOURS);
+            redisTemplate.opsForValue().set(USER_ROOM_KEY + nickname, roomId.toString(), 24, TimeUnit.HOURS);
         }
 
         // 상태 변경
