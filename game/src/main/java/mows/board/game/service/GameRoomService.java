@@ -24,6 +24,7 @@ import mows.board.game.entity.YachtGame;
 import mows.board.game.repository.GameRoomRepository;
 import mows.board.game.repository.UserRepository;
 import mows.board.game.repository.UserStatRepository;
+import mows.board.game.repository.YachtGameRepository;
 import mows.board.game.type.GameStatus;
 import mows.board.game.type.GameType;
 
@@ -38,6 +39,7 @@ public class GameRoomService {
     private final UserStatRepository userStatRepository;
 
     private final YachtService yachtService;
+    private final YachtGameRepository yachtGameRepository;
 
     // Redis 키 접두사
     private static final String USER_ROOM_KEY = "user_at_room:";
@@ -222,7 +224,7 @@ public class GameRoomService {
         for (String nickname : participants) {
             redisTemplate.opsForValue().set(USER_ROOM_KEY + nickname, String.valueOf(newGame.getId()), 24, TimeUnit.HOURS);
         }
-        
+
         // 상태 변경
         room.start();
 
@@ -266,6 +268,10 @@ public class GameRoomService {
         GameRoom room = gameRoomRepository.findById(roomId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 방입니다."));
 
+        Long currentGameId = yachtGameRepository.findByGameRoomIdAndStatus(roomId, GameStatus.IN_PROGRESS)
+        .map(YachtGame::getId)
+        .orElse(null);
+
         Set<Object> members = redisTemplate.opsForSet().members(String.format(ROOM_MEMBERS_KEY, roomId));
         String readyKey = String.format(ROOM_READY_KEY, roomId);
 
@@ -292,6 +298,8 @@ public class GameRoomService {
         return RoomDetailResponse.builder()
                 .roomId(roomId)
                 .title(room.getTitle())
+                .status(room.getStatus())
+                .currentGameId(currentGameId)
                 .players(playerInfos)
                 .build();
     }
