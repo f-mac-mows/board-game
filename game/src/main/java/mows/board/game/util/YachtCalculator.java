@@ -25,8 +25,8 @@ public class YachtCalculator {
     // Full House (3개 동일 + 2개 동일)
     public static int calculateFullHouse(int[] dice) {
         Map<Integer, Long> counts = getCounts(dice);
-        if (counts.size() == 2 && counts.values().stream().anyMatch(c -> c == 3)) {
-            return calculateSum(dice);
+        if (counts.size() <= 2 && counts.values().stream().anyMatch(c -> c == 3)) {
+            return 25;
         }
         return 0;
     }
@@ -45,7 +45,11 @@ public class YachtCalculator {
     // Large Straight
     public static int calculateLargeStraight(int[] dice) {
         List<Integer> distinctSorted = getDistinctSorted(dice);
-        String sequence = distinctSorted.stream(). map(String::valueOf).collect(Collectors.joining());
+        if (distinctSorted.size() < 5) {
+            return 0;
+        }
+
+        String sequence = distinctSorted.stream().map(String::valueOf).collect(Collectors.joining());
         if (sequence.equals("12345") || sequence.equals("23456")) {
             return 30;
         }

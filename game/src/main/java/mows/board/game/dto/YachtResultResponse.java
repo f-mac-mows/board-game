@@ -4,12 +4,11 @@ import java.util.List;
 
 import lombok.Builder;
 import lombok.Getter;
-import mows.board.game.entity.YachtScoreCard;
 
 @Getter
 @Builder
 public class YachtResultResponse {
-    private List<YachtScoreCard> scoreCards;
+    private List<ScoreCardResponse> scoreCards;
     private String winnerNickname;
     private boolean isDraw;
 }

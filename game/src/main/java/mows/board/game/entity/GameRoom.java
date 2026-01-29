@@ -8,7 +8,7 @@ import mows.board.game.type.GameStatus;
 
 @Entity
 @Table(name = "game_rooms")
-@Getter
+@Getter @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
 @Builder

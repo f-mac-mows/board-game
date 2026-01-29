@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import mows.board.game.dto.DiceStatusResponse;
+import mows.board.game.dto.ScoreCardResponse;
 import mows.board.game.dto.YachtEvent;
 import mows.board.game.dto.YachtResultResponse;
 import mows.board.game.entity.GameRoom;
@@ -138,13 +139,25 @@ public class YachtService {
         
         if (finished) {
             processGameEnd(game, allCards);
+
+            YachtResultResponse finalResult = getFinalResult(gameId);
+
+            messagingTemplate.convertAndSend("/topic/game/" + gameId, YachtEvent.builder()
+                    .type(YachtEvent.EventType.GAME_OVER)
+                    .sender(nickname)
+                    .data(finalResult) 
+                    .build());
         } else {
             startTurnTimer(gameId);
-        }
 
-        messagingTemplate.convertAndSend("/topic/game/" + gameId, YachtEvent.builder()
+            List<ScoreCardResponse> dtoList = allCards.stream()
+            .map(ScoreCardResponse::from)
+            .toList();
+
+            messagingTemplate.convertAndSend("/topic/game/" + gameId, YachtEvent.builder()
                 .type(finished ? YachtEvent.EventType.GAME_OVER : YachtEvent.EventType.SCORE_RECORDED)
-                .sender(nickname).data(allCards).nextTurn(game.getTurnNickname()).build());
+                .sender(nickname).data(dtoList).nextTurn(game.getTurnNickname()).build());
+        }
     }
 
     @Transactional
@@ -235,6 +248,10 @@ public class YachtService {
             throw new GameException("DATA_NOT_FOUND", "게임 결과 데이터를 찾을 수 없습니다.");
         }
 
+        List<ScoreCardResponse> dtoList = cards.stream()
+            .map(ScoreCardResponse::from)
+            .toList();
+
         // 2인 게임 기준 승자 판별
         YachtScoreCard p1 = cards.get(0);
         YachtScoreCard p2 = cards.get(1);
@@ -251,7 +268,7 @@ public class YachtService {
         }
 
         return YachtResultResponse.builder()
-                .scoreCards(cards)
+                .scoreCards(dtoList)
                 .winnerNickname(winner)
                 .isDraw(isDraw)
                 .build();

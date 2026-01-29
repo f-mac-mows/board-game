@@ -7,6 +7,8 @@ import java.util.concurrent.TimeUnit;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -88,8 +90,10 @@ public class GameRoomService {
 
         redisTemplate.opsForValue().set(USER_ROOM_KEY + nickname, savedRoom.getId().toString(), 24, TimeUnit.HOURS);
         redisTemplate.opsForSet().add(roomKey, nickname);
-        redisTemplate.opsForHash().put(readyKey, nickname, "true"); // 방장은 자동 준비(또는 고정)
+        redisTemplate.opsForHash().put(readyKey, nickname, "false"); // 방장은 자동 준비(또는 고정)
         
+        broadcastRoomList();
+
         return GameRoomResponse.from(savedRoom);
     }
 
@@ -117,6 +121,7 @@ public class GameRoomService {
 
         // 알림 전송: /topic/room/{roomId}
         broadcastRoomDetail(roomId);
+        broadcastRoomList();
     }
 
     @Transactional
@@ -136,10 +141,9 @@ public class GameRoomService {
     @Transactional
     public void leaveRoom(Long roomId, String email) {
         String nickname = getNickname(email);
-
         GameRoom room = gameRoomRepository.findById(roomId).orElse(null);
 
-        // Redis에서 유저 상태 삭제
+        // 1. Redis 데이터 정리
         redisTemplate.delete(USER_ROOM_KEY + nickname);
         redisTemplate.opsForSet().remove(String.format(ROOM_MEMBERS_KEY, roomId), nickname);
         redisTemplate.opsForHash().delete(String.format(ROOM_READY_KEY, roomId), nickname);
@@ -147,14 +151,28 @@ public class GameRoomService {
         if (room != null) {
             room.leave();
 
-            if (room.getCurrentPlayers() <= 0) {
+            // [추가] 퇴장 메시지 전송
+            sendRoomMessage(roomId, "SYSTEM", GameMessage.MessageType.TALK, 
+                            nickname + "님이 퇴장하셨습니다.", room.getCurrentPlayers());
+
+            Set<Object> remainingMembers = redisTemplate.opsForSet().members(String.format(ROOM_MEMBERS_KEY, roomId));
+
+            if (remainingMembers == null || remainingMembers.isEmpty()) {
                 gameRoomRepository.delete(room);
                 redisTemplate.delete(String.format(ROOM_MEMBERS_KEY, roomId));
                 redisTemplate.delete(String.format(ROOM_READY_KEY, roomId));
             } else {
-                // 퇴장 알림 + 인원 감소 반영
+                if (room.getHostNickname().equals(nickname)) {
+                    String newHost = remainingMembers.stream().map(String::valueOf).findFirst().get();
+                    room.setHostNickname(newHost);
+                    
+                    // [추가] 방장 위임 메시지 전송
+                    sendRoomMessage(roomId, "SYSTEM", GameMessage.MessageType.TALK, 
+                                    newHost + "님이 새로운 방장이 되었습니다.", room.getCurrentPlayers());
+                }
                 broadcastRoomDetail(roomId);
             }
+            broadcastRoomList();
         }
     }
 
@@ -272,6 +290,23 @@ public class GameRoomService {
     private void broadcastRoomDetail(Long roomId) {
         RoomDetailResponse detail = createRoomDetailResponse(roomId);
         messagingTemplate.convertAndSend("/topic/room/" + roomId, detail);
+    }
+
+    private void broadcastRoomList() {
+        // 트랜잭션이 활성화되어 있다면 커밋된 후에 실행하도록 등록
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    List<GameRoomResponse> rooms = getAllWaitingRooms();
+                    messagingTemplate.convertAndSend("/topic/rooms", rooms);
+                }
+            });
+        } else {
+            // 트랜잭션이 없는 상태라면 바로 실행
+            List<GameRoomResponse> rooms = getAllWaitingRooms();
+            messagingTemplate.convertAndSend("/topic/rooms", rooms);
+        }
     }
 
     // 3. 컨트롤러용 상세 조회도 위 메서드를 호출만 함

@@ -17,6 +17,7 @@ public class StatDto {
     if (stat == null) return null;
     return StatDto.builder()
             .level(stat.getLevel())
+            .mmr(stat.getMmr())
             .exp(stat.getExp())
             .wins(stat.getWins())
             .draws(stat.getDraws())
