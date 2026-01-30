@@ -185,7 +185,10 @@ public class YachtService {
 
         // 방 및 유저 세션 초기화
         GameRoom room = game.getGameRoom();
+        Long originalRoomId = null;
+
         if (room != null) {
+            originalRoomId = room.getId();
             room.backToWaiting();
             gameRoomRepository.save(room);
 
@@ -213,7 +216,14 @@ public class YachtService {
                 .timestamp(LocalDateTime.now()).build());
 
         redisTemplate.delete(GAME_STATUS_KEY + game.getId());
-        redisTemplate.delete("yacht:timer:" + game.getId());
+        redisTemplate.delete("yacht:timer:" + game.getId());;
+
+        messagingTemplate.convertAndSend("/topic/game/" + game.getId(), YachtEvent.builder()
+            .type(YachtEvent.EventType.GAME_OVER)
+            .sender("SYSTEM")
+            .roomId(originalRoomId)
+            .data(getFinalResult(game.getId())) 
+            .build());
     }
 
     @Transactional
@@ -283,7 +293,7 @@ public class YachtService {
         YachtScoreCard p1 = cards.get(0);
         YachtScoreCard p2 = cards.get(1);
         
-        String winner = "DRAW";
+        String winner = "WINNER_IS_DRAW";
         boolean isDraw = true;
         
         if (p1.getTotalScore() > p2.getTotalScore()) {

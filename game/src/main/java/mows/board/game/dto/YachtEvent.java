@@ -14,4 +14,5 @@ public class YachtEvent {
     private String sender; // 액션을 취한 유저
     private Object data; // 주사위 값, 점수판 정보
     private String nextTurn; // 다음 턴 유저 닉네임
+    private Long roomId;
 }

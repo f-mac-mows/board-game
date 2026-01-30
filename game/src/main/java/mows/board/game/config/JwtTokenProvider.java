@@ -22,7 +22,7 @@ public class JwtTokenProvider {
     private String secretKey;
 
     // 토큰 유효시간 (24 시간)
-    private final long tokenValidityInMilliseconds = 1000L * 60 * 60 * 24;
+    private final Long tokenValidityInMilliseconds = 1000L * 60 * 60 * 24;
 
     private Key key;
 
@@ -46,7 +46,7 @@ public class JwtTokenProvider {
                 .compact();
     }
 
-    // 2. 토큰에서 닉네임 추출
+    // 2. 토큰에서 이메일 추출
     public String getEmail(String token) {
         return Jwts.parserBuilder().setSigningKey(key).build()
                 .parseClaimsJws(token).getBody().getSubject();
