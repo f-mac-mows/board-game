@@ -83,10 +83,13 @@ public class YachtService {
     }
 
     public void updateKeepStatus(Long gameId, String sender, List<Integer> keepIndices) {
+        Long ttl = redisTemplate.getExpire("yacht:timer:" + gameId, TimeUnit.SECONDS);
+    
         messagingTemplate.convertAndSend("/topic/game/" + gameId, KeepIndicesRequest.builder()
                 .type(YachtEvent.EventType.KEEP_UPDATED)
                 .sender(sender)
                 .keepIndices(keepIndices)
+                .remainingSeconds(ttl != null && ttl > 0 ? ttl : 0) // 필드 추가 필요
                 .build());
     }
 
@@ -122,16 +125,18 @@ public class YachtService {
         String redisKey = GAME_STATUS_KEY + gameId;
         redisTemplate.opsForHash().put(redisKey, "lastDice", newDiceValues);
         redisTemplate.opsForHash().put(redisKey, "remaining", String.valueOf(game.getRemainingRolls()));
-        redisTemplate.expire(redisKey, 30, TimeUnit.MINUTES);
+        redisTemplate.expire(redisKey, 45, TimeUnit.MINUTES);
 
         logRepository.save(YachtGameLog.builder().gameId(gameId).nickname(userNickname).action("ROLL")
                 .diceValues(Arrays.stream(dice).boxed().toList()).timestamp(LocalDateTime.now()).build());
 
         startTurnTimer(gameId);
 
-        messagingTemplate.convertAndSend("/topic/game/" + gameId, YachtEvent.builder()
-                .type(YachtEvent.EventType.DICE_ROLLED).sender(userNickname)
-                .data(new DiceStatusResponse(Arrays.stream(dice).boxed().toList(), game.getRemainingRolls(), game.getTurnNickname())).build());
+        sendGameEvent(gameId, YachtEvent.builder()
+            .type(YachtEvent.EventType.DICE_ROLLED)
+            .sender(userNickname)
+            .data(new DiceStatusResponse(Arrays.stream(dice).boxed().toList(), game.getRemainingRolls(), game.getTurnNickname()))
+            .build());
     }
 
     @Transactional
@@ -174,9 +179,12 @@ public class YachtService {
             .map(ScoreCardResponse::from)
             .toList();
 
-            messagingTemplate.convertAndSend("/topic/game/" + gameId, YachtEvent.builder()
-                .type(finished ? YachtEvent.EventType.GAME_OVER : YachtEvent.EventType.SCORE_RECORDED)
-                .sender(nickname).data(dtoList).nextTurn(game.getTurnNickname()).build());
+            sendGameEvent(gameId, YachtEvent.builder()
+                .type(YachtEvent.EventType.SCORE_RECORDED)
+                .sender(nickname)
+                .data(dtoList)
+                .nextTurn(game.getTurnNickname())
+                .build());
         }
     }
 
@@ -269,15 +277,13 @@ public class YachtService {
         endTurn(game);
 
         // 6. 모든 유저에게 타임아웃 발생 및 턴 전환 알림
-        YachtEvent event = YachtEvent.builder()
-                .type(YachtEvent.EventType.TURN_CHANGED)
-                .sender("SYSTEM")
-                .data(currentTurn + "님의 시간 초과로 " + autoCategory + " 항목이 0점 처리되었습니다.")
-                .nextTurn(game.getTurnNickname())
-                .build();
+        sendGameEvent(gameId, YachtEvent.builder()
+            .type(YachtEvent.EventType.TURN_CHANGED)
+            .sender("SYSTEM")
+            .data(currentTurn + "님의 시간 초과로 " + autoCategory + " 항목이 0점 처리되었습니다.")
+            .nextTurn(game.getTurnNickname())
+            .build());
 
-        messagingTemplate.convertAndSend("/topic/game/" + gameId, event);
-        
         // 7. 다음 유저를 위한 새 타이머 시작 (게임이 안 끝났을 경우에만)
         List<YachtScoreCard> allCards = scoreCardRepository.findByYachtGameId(gameId);
         if (!isGameFinished(allCards)) {
@@ -415,7 +421,7 @@ public class YachtService {
     }
 
     private void startTurnTimer(Long gameId) {
-        redisTemplate.opsForValue().set("yacht:timer:" + gameId, "running", 30, TimeUnit.SECONDS);
+        redisTemplate.opsForValue().set("yacht:timer:" + gameId, "running", 45, TimeUnit.SECONDS);
     }
 
     private void clearTurnTimer(Long gameId) {
@@ -437,5 +443,14 @@ public class YachtService {
         if (card.getYacht() == null) return "YACHT";
 
         throw new IllegalStateException("모든 점수판이 이미 채워져 있습니다.");
+    }
+
+    private void sendGameEvent(Long gameId, YachtEvent event) {
+    // 메시지를 보낼 때마다 현재 Redis 타이머의 TTL을 조회
+        Long ttl = redisTemplate.getExpire("yacht:timer:" + gameId, TimeUnit.SECONDS);
+        // event 객체에 현재 남은 시간을 포함 (DTO에 필드 추가 필요)
+        event.setRemainingSeconds(ttl != null && ttl > 0 ? ttl : 0);
+        
+        messagingTemplate.convertAndSend("/topic/game/" + gameId, event);
     }
 }

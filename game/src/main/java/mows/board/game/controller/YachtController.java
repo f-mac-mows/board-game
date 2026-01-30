@@ -1,5 +1,6 @@
 package mows.board.game.controller;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -74,25 +75,37 @@ public class YachtController {
 
     @GetMapping("/{gameId}/sync")
     public ResponseEntity<Map<Object, Object>> syncGame(@PathVariable Long gameId) {
-      // Redis에서 조회
-      String redisKey = "yacht:status:" + gameId;
-      Map<Object, Object> status = redisTemplate.opsForHash().entries(redisKey);
+        String statusKey = "yacht:status:" + gameId;
+        String timerKey = "yacht:timer:" + gameId;
+        
+        // 1. 먼저 Redis에서 기존 데이터를 가져옴
+        Map<Object, Object> status = redisTemplate.opsForHash().entries(statusKey);
+        
+        // 2. 타이머 TTL 조회 (없거나 만료면 기본값 45)
+        Long remainingTime = redisTemplate.getExpire(timerKey, TimeUnit.SECONDS);
+        long finalTimer = (remainingTime != null && remainingTime > 0) ? remainingTime : 45;
 
-      // 없다면 DB에서 가져오기
-      if (status.isEmpty()) {
-        YachtGame game = yachtGameRepository.findById(gameId)
-            .orElseThrow(() -> new IllegalArgumentException("게임을 찾을 수 없습니다."));
+        // 3. 만약 Redis에 데이터가 아예 없다면(첫 입장) DB에서 가져와서 채워줌
+        if (status.isEmpty() || !status.containsKey("lastDice")) {
+            YachtGame game = yachtGameRepository.findById(gameId)
+                .orElseThrow(() -> new IllegalArgumentException("게임을 찾을 수 없습니다."));
 
-        status.put("lastDice", game.getDiceValues());
-        status.put("remaining", String.valueOf(game.getRemainingRolls()));
-        status.put("turn", game.getTurnNickname());
+            status.put("lastDice", game.getDiceValues());
+            status.put("remaining", String.valueOf(game.getRemainingRolls()));
+            status.put("turn", game.getTurnNickname());
+        }
 
-        // Redis에 다시 캐싱
-        redisTemplate.opsForHash().putAll(redisKey, status);
-        redisTemplate.expire(redisKey, 30, TimeUnit.MINUTES);
-      }
+        // 4. 타이머 값을 무조건 String으로 변환해서 Map에 넣음
+        status.put("timerSeconds", String.valueOf(finalTimer));
 
-      return ResponseEntity.ok(status);
+        // 5. 업데이트된 전체 상태를 다시 Redis에 저장
+        Map<String, String> safeStatus = new HashMap<>();
+        status.forEach((k, v) -> safeStatus.put(String.valueOf(k), String.valueOf(v)));
+        
+        redisTemplate.opsForHash().putAll(statusKey, safeStatus);
+        redisTemplate.expire(statusKey, 45, TimeUnit.MINUTES);
+
+        return ResponseEntity.ok(status);
     }
 
     @GetMapping("/{gameId}/result")

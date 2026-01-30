@@ -17,4 +17,5 @@ public class KeepIndicesRequest {
     private YachtEvent.EventType type;
     private String sender;
     private List<Integer> keepIndices;
+    private Long remainingSeconds;
 }
