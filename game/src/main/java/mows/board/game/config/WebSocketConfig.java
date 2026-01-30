@@ -23,9 +23,9 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
-        // 웹소켓 엔드포인: /ws-game
+        // 웹소켓 엔드포인트: /ws-game
         registry.addEndpoint("/ws-game")
-                .setAllowedOriginPatterns("*")
+                .setAllowedOriginPatterns("https://walrung.ddns.net")
                 .withSockJS();
     }
 

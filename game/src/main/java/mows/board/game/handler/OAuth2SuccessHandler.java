@@ -36,7 +36,7 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
                                             .domain("walrung.ddns.net")
                                             .path("/")
                                             .httpOnly(true)
-                                            .secure(false)
+                                            .secure(true)
                                             .maxAge(3600)
                                             .sameSite("Lax")
                                             .build();
@@ -47,9 +47,9 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         // URL은 토큰 없이 리다이렉트
         String targetUrl;
         if (user.isProfileCompleted()) {
-            targetUrl = "http://walrung.ddns.net:3000/";
+            targetUrl = "https://walrung.ddns.net/";
         } else {
-            targetUrl = "http://walrung.ddns.net:3000/set-nickname";
+            targetUrl = "https://walrung.ddns.net/set-nickname";
         }
 
         getRedirectStrategy().sendRedirect(request, response, targetUrl);

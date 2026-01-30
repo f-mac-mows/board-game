@@ -59,11 +59,12 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<UserProfileResponse> login(@Valid @RequestBody LoginRequest dto, HttpServletResponse response) {
         String token = userService.login(dto.getEmail(), dto.getPassword());
+
         ResponseCookie cookie = ResponseCookie.from("accessToken", token)
-            .domain("test.com")
+            .domain("walrung.ddns.net")
             .path("/")
             .httpOnly(true)
-            .secure(false)
+            .secure(true)
             .maxAge(3600)
             .build();
             
@@ -73,11 +74,29 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<String> logout(HttpServletRequest request) {
+    public ResponseEntity<String> logout(HttpServletRequest request, HttpServletResponse response) {
         String token = resolveToken(request);
         if (token != null) {
             logoutService.logout(token);
         }
+
+        ResponseCookie cookie = ResponseCookie.from("accessToken", "")
+                .path("/")
+                .httpOnly(true)
+                .secure(true)
+                .sameSite("Lax")
+                .domain("walrung.ddns.net") 
+                .maxAge(0)
+                .build();
+
+        ResponseCookie jsessionCookie = ResponseCookie.from("JSESSIONID", "")
+                .path("/")
+                .maxAge(0)
+                .build();
+
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, jsessionCookie.toString());
+
         return ResponseEntity.ok("로그아웃 되었습니다.");
     }
 
