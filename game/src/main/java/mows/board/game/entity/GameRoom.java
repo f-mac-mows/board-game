@@ -1,6 +1,7 @@
 package mows.board.game.entity;
 
 import java.time.LocalDateTime;
+
 import jakarta.persistence.*;
 import lombok.*;
 import mows.board.game.type.GameType;
@@ -74,5 +75,9 @@ public class GameRoom {
 
     public void backToWaiting() {
         this.status = GameStatus.WAITING;
+    }
+    
+    public void delete() {
+        this.status = GameStatus.DELETED;
     }
 }

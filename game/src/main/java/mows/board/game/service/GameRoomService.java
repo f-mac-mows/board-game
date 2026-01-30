@@ -101,7 +101,7 @@ public class GameRoomService {
     }
 
     public List<GameRoomResponse> getAllWaitingRooms() {
-        return gameRoomRepository.findAllByStatusNotOrderByStatusDescCreatedAtDesc(GameStatus.FINISHED)
+        return gameRoomRepository.findAllActiveRooms()
                 .stream()
                 .map(GameRoomResponse::from)
                 .toList();
@@ -165,8 +165,9 @@ public class GameRoomService {
         Set<Object> remainingMembers = redisTemplate.opsForSet().members(roomMembersKey);
 
         if (remainingMembers == null || remainingMembers.isEmpty()) {
-            // 인원이 없으면 방 완전 삭제
-            gameRoomRepository.delete(room);
+            // 인원이 없으면 방 논리 삭제
+            room.delete();
+            gameRoomRepository.save(room);
             redisTemplate.delete(roomMembersKey);
             redisTemplate.delete(roomReadyKey);
         } else {

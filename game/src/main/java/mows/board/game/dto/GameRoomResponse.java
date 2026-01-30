@@ -56,6 +56,7 @@ public class GameRoomResponse {
             case WAITING -> room.getCurrentPlayers() >= room.getMaxPlayers() ? "정원 초과" : "입장 대기";
             case IN_PROGRESS -> "게임 중";
             case FINISHED -> "종료됨";
+            case DELETED -> "삭제됨";
         };
     }
 }
