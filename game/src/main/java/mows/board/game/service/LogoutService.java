@@ -12,9 +12,11 @@ import lombok.RequiredArgsConstructor;
 public class LogoutService {
     private final RedisTemplate<String, Object> redisTemplate;
     
-    public void logout(String token) {
+    public void logout(String accessToken, String email) {
         // "logout:토근값"
-        redisTemplate.opsForValue().set("logout:" + token, "blacklisted", 24, TimeUnit.HOURS);
+        redisTemplate.opsForValue().set("logout:" + accessToken, "blacklisted", 24, TimeUnit.HOURS);
+
+        redisTemplate.delete("RT:" + email);
     }
     
     public boolean isBlackListed(String token) {

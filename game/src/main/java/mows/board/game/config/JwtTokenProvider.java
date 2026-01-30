@@ -21,8 +21,10 @@ public class JwtTokenProvider {
     @Value("${jwt.secret}")
     private String secretKey;
 
-    // 토큰 유효시간 (24 시간)
-    private final Long tokenValidityInMilliseconds = 1000L * 60 * 60 * 24;
+    // Access Token: 1시간
+    private final long accessTokenValidity = 1000L * 60 * 60;
+    // Refresh Token: 14일
+    private final long refreshTokenValidity = 1000L * 60 * 60 * 24 * 14;
 
     private Key key;
 
@@ -32,11 +34,26 @@ public class JwtTokenProvider {
         this.key = Keys.hmacShaKeyFor(encodedKey.getBytes());
     }
 
-    // 1. 토큰 생성
+    // Access Token 생성
     public String createToken(String email) {
+        return generateToken(email, accessTokenValidity);
+    }
+
+    // Refresh Token 생성
+    public String createRefreshToken(String email) {
+        return generateToken(email, refreshTokenValidity);
+    }
+
+    // 토큰에서 이메일 추출
+    public String getEmail(String token) {
+        return Jwts.parserBuilder().setSigningKey(key).build()
+                .parseClaimsJws(token).getBody().getSubject();
+    }
+    
+    private String generateToken(String email, long validityTime) {
         Claims claims = Jwts.claims().setSubject(email);
         Date now = new Date();
-        Date validity = new Date(now.getTime() + tokenValidityInMilliseconds);
+        Date validity = new Date(now.getTime() + validityTime);
 
         return Jwts.builder()
                 .setClaims(claims)
@@ -46,13 +63,7 @@ public class JwtTokenProvider {
                 .compact();
     }
 
-    // 2. 토큰에서 이메일 추출
-    public String getEmail(String token) {
-        return Jwts.parserBuilder().setSigningKey(key).build()
-                .parseClaimsJws(token).getBody().getSubject();
-    }
-
-    // 3. 토큰 유효성 검사
+    // 토큰 유효성 검사
     public boolean validateToken(String token) {
         try {
             Jws<Claims> claims = Jwts.parserBuilder().setSigningKey(key).build().parseClaimsJws(token);

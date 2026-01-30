@@ -1,9 +1,11 @@
 package mows.board.game.handler;
 
 import java.io.IOException;
+import java.util.concurrent.TimeUnit;
 
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.core.Authentication;
@@ -20,6 +22,7 @@ import mows.board.game.repository.UserRepository;
 public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
     private final JwtTokenProvider jwtTokenProvider;
     private final UserRepository userRepository;
+    private final RedisTemplate<String, Object> redisTemplate;
 
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
@@ -29,20 +32,22 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
 
         User user = userRepository.findByEmail(email).orElseThrow();
         
-        String token = jwtTokenProvider.createToken(email);
+        String accessToken = jwtTokenProvider.createToken(email);
+        String refreshToken = jwtTokenProvider.createRefreshToken(email);
         
-        // HttpOnly 쿠키 생성
-        ResponseCookie cookie = ResponseCookie.from("accessToken", token)
-                                            .domain("walrung.ddns.net")
-                                            .path("/")
-                                            .httpOnly(true)
-                                            .secure(true)
-                                            .maxAge(3600)
-                                            .sameSite("Lax")
-                                            .build();
+        redisTemplate.opsForValue().set(
+            "RT:" + email, 
+            refreshToken, 
+            14, TimeUnit.DAYS
+        );
 
-        // 응답 헤더에 쿠키 추가
-        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+        // Access Token 쿠키 (기존과 동일)
+        ResponseCookie accessCookie = createCookie("accessToken", accessToken, 3600);
+        // Refresh Token 쿠키 (추가 - 보안을 위해 만료 시간을 길게)
+        ResponseCookie refreshCookie = createCookie("refreshToken", refreshToken, 3600 * 24 * 14);
+
+        response.addHeader(HttpHeaders.SET_COOKIE, accessCookie.toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
 
         // URL은 토큰 없이 리다이렉트
         String targetUrl;
@@ -53,5 +58,16 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         }
 
         getRedirectStrategy().sendRedirect(request, response, targetUrl);
+    }
+
+    private ResponseCookie createCookie(String name, String value, long maxAge) {
+        return ResponseCookie.from(name, value)
+                .domain("walrung.ddns.net")
+                .path("/")
+                .httpOnly(true)
+                .secure(true)
+                .maxAge(maxAge)
+                .sameSite("Lax")
+                .build();
     }
 }

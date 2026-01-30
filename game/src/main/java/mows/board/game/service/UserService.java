@@ -6,7 +6,6 @@ import org.springframework.stereotype.Service;
 
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
-import mows.board.game.config.JwtTokenProvider;
 import mows.board.game.dto.UserProfileResponse;
 import mows.board.game.entity.User;
 import mows.board.game.entity.UserAsset;
@@ -25,7 +24,6 @@ public class UserService {
     private final UserAssetRepository userAssetRepository;
     private final UserStatRepository userStatRepository;
     private final BCryptPasswordEncoder passwordEncoder;
-    private final JwtTokenProvider jwtTokenProvider;
     private final RedisTemplate<String, Object> redisTemplate;
 
     private static final String USER_ROOM_KEY = "user_at_room:";
@@ -83,7 +81,7 @@ public class UserService {
         }
     }
 
-    public String login(String email, String password) {
+    public User login(String email, String password) {
         // 1. 이메일로 유저 찾기
         User user = userRepository.findByEmail(email).orElseThrow(() -> new IllegalArgumentException("가입되지 않은 이메일입니다."));
 
@@ -92,8 +90,8 @@ public class UserService {
             throw new IllegalArgumentException("비밀번호가 일치하지 않습니다.");
         }
 
-        // 3. 토큰 생성 및 반환
-        return jwtTokenProvider.createToken(user.getEmail());
+        // 3. 유저 반환
+        return user;
     }
 
     @Transactional

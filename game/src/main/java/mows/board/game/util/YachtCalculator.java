@@ -29,7 +29,7 @@ public class YachtCalculator {
         // 3개인 눈과 2개인 눈이 각각 존재하는지 확인
         boolean hasThree = counts.containsValue(3L);
         boolean hasTwo = counts.containsValue(2L);
-        boolean isFive = counts.containsValue(5L); // 야찌를 풀하우스로 인정할 경우
+        boolean isFive = counts.containsValue(5L); // 야추를 풀하우스로 인정할 경우
 
         if ((hasThree && hasTwo) || isFive) {
             return 25;
