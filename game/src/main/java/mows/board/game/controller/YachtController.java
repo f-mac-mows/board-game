@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import lombok.RequiredArgsConstructor;
 import mows.board.game.dto.DiceStatusResponse;
 import mows.board.game.dto.ErrorResponse;
+import mows.board.game.dto.KeepIndicesRequest;
 import mows.board.game.dto.RollDiceRequest;
 import mows.board.game.dto.ScoreRecordRequest;
 import mows.board.game.dto.YachtResultResponse;
@@ -57,6 +58,17 @@ public class YachtController {
     ) {
       String nickname = userRepository.findByEmail(email).orElseThrow().getNickname();
       yachtService.recordScore(gameId, nickname, request.getCategory());
+      return ResponseEntity.ok().build();
+    }
+
+    @PostMapping("/{gameId}/keep")
+    public ResponseEntity<Void> keep(@PathVariable Long gameId,
+          @RequestBody KeepIndicesRequest request,
+          @AuthenticationPrincipal String email
+    ) {
+
+      String nickname = userRepository.findByEmail(email).orElseThrow().getNickname();
+      yachtService.updateKeepStatus(gameId, nickname, request.getKeepIndices());
       return ResponseEntity.ok().build();
     }
 

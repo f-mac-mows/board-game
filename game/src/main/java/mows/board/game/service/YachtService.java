@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import mows.board.game.dto.DiceStatusResponse;
+import mows.board.game.dto.KeepIndicesRequest;
 import mows.board.game.dto.ScoreCardResponse;
 import mows.board.game.dto.YachtEvent;
 import mows.board.game.dto.YachtResultResponse;
@@ -79,6 +80,14 @@ public class YachtService {
         }
 
         return savedGame;
+    }
+
+    public void updateKeepStatus(Long gameId, String sender, List<Integer> keepIndices) {
+        messagingTemplate.convertAndSend("/topic/game/" + gameId, KeepIndicesRequest.builder()
+                .type(YachtEvent.EventType.KEEP_UPDATED)
+                .sender(sender)
+                .keepIndices(keepIndices)
+                .build());
     }
 
     @Transactional

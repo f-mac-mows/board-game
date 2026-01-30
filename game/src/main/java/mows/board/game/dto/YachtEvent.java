@@ -8,7 +8,7 @@ import lombok.Getter;
 @AllArgsConstructor
 @Builder
 public class YachtEvent {
-    public enum EventType { DICE_ROLLED, SCORE_RECORDED, TURN_CHANGED, GAME_OVER, USER_DISCONNECTED }
+    public enum EventType { DICE_ROLLED, SCORE_RECORDED, TURN_CHANGED, GAME_OVER, USER_DISCONNECTED, KEEP_UPDATED }
 
     private EventType type;
     private String sender; // 액션을 취한 유저
