@@ -17,14 +17,14 @@
 - [x] 회원가입/로그인 및 소셜 로그인(OAuth2) 연동
 
 ### Phase 2: Core Game Logic (오목/Gomoku)
-- [ ] 2D 배열 기반 승리 판별 알고리즘 구현
-- [ ] WebSocket을 활용한 실시간 대전 기능 (1:1 매칭)
-- [ ] 게임 진행 수순(Move Log) MongoDB 저장 및 복기 가능
+- [x] 2D 배열 기반 승리 판별 알고리즘 구현
+- [x] WebSocket을 활용한 실시간 대전 기능 (1:1 매칭)
+- [x] 게임 진행 수순(Move Log) MongoDB 저장 및 복기 가능
 
 ### Phase 3: Expansion & Optimization
-- [ ] 추가 게임 구현 (원카드, 블랙잭 등)
-- [ ] Redis를 도입한 실시간 랭킹 및 시스템 대기열(Queue) 관리
-- [ ] QueryDSL을 활용한 복잡한 전적 검색 최적화
+- [x] 추가 게임 구현 (원카드, 블랙잭 등)
+- [x] Redis를 도입한 실시간 랭킹 및 시스템 대기열(Queue) 관리
+- [x] QueryDSL을 활용한 복잡한 전적 검색 최적화
 
 ### Phase 4: DevOps & Deployment
 - [ ] GitHub Actions를 이용한 CI/CD 파이프라인 구축

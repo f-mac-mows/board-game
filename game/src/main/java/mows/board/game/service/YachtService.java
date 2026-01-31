@@ -255,16 +255,16 @@ public class YachtService {
         YachtScoreCard card = scoreCardRepository.findByYachtGameIdAndNickname(gameId, currentTurn)
                 .orElseThrow(() -> new IllegalArgumentException("점수판을 찾을 수 없습니다."));
 
-        // 1. 비어있는 칸 찾기 (패널티 대상 선정)
+        // 비어있는 칸 찾기
         String autoCategory = findFirstEmptyCategory(card);
 
-        // 2. 0점 기입 (기존 applyScoreToCard 재사용)
+        // 0점 기입
         applyScoreToCard(card, autoCategory, 0);
         
-        // 3. 총점 업데이트
+        // 총점 업데이트
         updateTotalAndBonus(card);
 
-        // 4. MongoDB에 타임아웃 로그 기록
+        // MongoDB에 타임아웃 로그 기록
         logRepository.save(YachtGameLog.builder()
                 .gameId(gameId)
                 .nickname(currentTurn)
@@ -273,10 +273,10 @@ public class YachtService {
                 .timestamp(LocalDateTime.now())
                 .build());
 
-        // 5. 턴 종료 처리 (다음 사람으로 넘기기)
+        // 턴 종료 처리
         endTurn(game);
 
-        // 6. 모든 유저에게 타임아웃 발생 및 턴 전환 알림
+        // 모든 유저에게 타임아웃 발생 및 턴 전환 알림
         sendGameEvent(gameId, YachtEvent.builder()
             .type(YachtEvent.EventType.TURN_CHANGED)
             .sender("SYSTEM")
@@ -284,7 +284,7 @@ public class YachtService {
             .nextTurn(game.getTurnNickname())
             .build());
 
-        // 7. 다음 유저를 위한 새 타이머 시작 (게임이 안 끝났을 경우에만)
+        // 다음 유저를 위한 새 타이머 시작
         List<YachtScoreCard> allCards = scoreCardRepository.findByYachtGameId(gameId);
         if (!isGameFinished(allCards)) {
             startTurnTimer(gameId);
