@@ -95,6 +95,11 @@ public class AchievementService {
                         .orElseThrow(() -> new EntityNotFoundException("자산 정보를 찾을 수 없습니다."));
                 asset.addGold(Integer.parseInt(reward.getValue()));
             }
+            case POINT -> {
+                UserAsset asset = userAssetRepository.findByUser(user)
+                        .orElseThrow(() -> new EntityNotFoundException("자산 정보를 찾을 수 없습니다."));
+                asset.addPoint(Integer.parseInt(reward.getValue()));
+            }
             case EXP -> {
                 UserAccountStat accountStat = userAccountStatRepository.findByUser(user)
                         .orElseThrow(() -> new EntityNotFoundException("계정 스탯을 찾을 수 없습니다."));

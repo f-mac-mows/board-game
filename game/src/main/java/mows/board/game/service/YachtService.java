@@ -50,6 +50,8 @@ public class YachtService {
     private final RedisTemplate<String, Object> redisTemplate;
     private final SimpMessagingTemplate messagingTemplate;
     private final GameRoomRepository gameRoomRepository;
+    // TODO questServie.updateProgress(userId, "PLAY_COUNT", "YACHT", 1)
+    // TODO achievementService.updateProgress(userId, "PLAY_COUNT", "YACHT", 1)
 
     private static final String GAME_STATUS_KEY = "yacht:status:";
     private final Random random = new Random();

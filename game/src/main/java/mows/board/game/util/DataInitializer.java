@@ -8,12 +8,16 @@ import org.springframework.stereotype.Component;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import mows.board.game.entity.Achievement;
+import mows.board.game.entity.Quest;
 import mows.board.game.entity.Reward;
 import mows.board.game.entity.Title;
 import mows.board.game.repository.AchievementRepository;
+import mows.board.game.repository.QuestRepository;
 import mows.board.game.repository.TitleRepository;
 import mows.board.game.type.AchievementCategory;
+import mows.board.game.type.GameType;
 import mows.board.game.type.RewardType;
+import mows.board.game.type.TaskType;
 
 @Component
 @RequiredArgsConstructor
@@ -21,6 +25,7 @@ public class DataInitializer implements CommandLineRunner {
 
     private final AchievementRepository achievementRepository;
     private final TitleRepository titleRepository;
+    private final QuestRepository questRepository;
 
     @Override
     @Transactional
@@ -56,6 +61,45 @@ public class DataInitializer implements CommandLineRunner {
                     .build()
             );
             achievementRepository.saveAll(achievements);
+        }
+
+        // 초기 퀘스트 데이터
+        if (questRepository.count() == 0) {
+            List<Quest> quests = List.of(
+                Quest.builder()
+                    .title("Test")
+                    .description("this is testsss")
+                    .gameType(GameType.YACHT)
+                    .targetValue(3)
+                    .taskType(TaskType.PLAY_COUNT)
+                    .reward(new Reward(RewardType.GOLD, "5000", "5,000 Gold"))
+                    .build(),
+                Quest.builder()
+                    .title("테스트")
+                    .description("this is testsss")
+                    .gameType(GameType.YACHT)
+                    .targetValue(3)
+                    .taskType(TaskType.WIN_COUNT)
+                    .reward(new Reward(RewardType.POINT, "5000", "5,000 POINT"))
+                    .build(),
+                Quest.builder()
+                    .title("텥스틑")
+                    .description("this is testsss")
+                    .gameType(GameType.YACHT)
+                    .targetValue(3)
+                    .taskType(TaskType.SPECIFIC_GAME)
+                    .reward(new Reward(RewardType.EXP, "2000", "2,000 EXP"))
+                    .build(),
+                Quest.builder()
+                    .title("퉤스튀")
+                    .description("this is testsss")
+                    .gameType(GameType.YACHT)
+                    .targetValue(3)
+                    .taskType(TaskType.CONNECT)
+                    .reward(new Reward(RewardType.GOLD, "2000000", "2,000,000 Gold"))
+                    .build()
+            );
+            questRepository.saveAll(quests);
         }
     }
 }
