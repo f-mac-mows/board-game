@@ -32,4 +32,12 @@ public class UserAsset {
     
     private Long gold;
     private Long point;
+
+    public void addGold(int amount) {
+        gold += amount;
+    }
+
+    public void addPoint (int amount) {
+        point += amount;
+    }
 }

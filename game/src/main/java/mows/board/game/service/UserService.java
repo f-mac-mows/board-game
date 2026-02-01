@@ -10,11 +10,15 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import mows.board.game.dto.UserProfileResponse;
 import mows.board.game.entity.User;
+import mows.board.game.entity.UserAccountStat;
 import mows.board.game.entity.UserAsset;
 import mows.board.game.entity.UserStat;
+import mows.board.game.entity.UserTitle;
+import mows.board.game.repository.UserAccountStatRepository;
 import mows.board.game.repository.UserAssetRepository;
 import mows.board.game.repository.UserRepository;
 import mows.board.game.repository.UserStatRepository;
+import mows.board.game.repository.UserTitleRepository;
 import mows.board.game.type.GameType;
 import mows.board.game.type.OAuthProvider;
 
@@ -27,6 +31,9 @@ public class UserService {
     private final UserStatRepository userStatRepository;
     private final BCryptPasswordEncoder passwordEncoder;
     private final RedisTemplate<String, Object> redisTemplate;
+    private final UserAccountStatRepository userAccountStatRepository;
+    private final UserTitleRepository userTitleRepository;
+    private final TitleService titleService;
 
     private static final String USER_ROOM_KEY = "user_at_room:";
 
@@ -58,6 +65,8 @@ public class UserService {
         userRepository.save(user);
 
         initializeUserResources(user);
+
+        titleService.grantTitle(user, "START_DASH");
     }
 
     @Transactional
@@ -70,6 +79,11 @@ public class UserService {
                     .point(0L)
                     .build();
             userAssetRepository.save(asset);
+        }
+        
+        if (!userAccountStatRepository.existsByUser(user)) {
+            UserAccountStat aStat = UserAccountStat.builder().user(user).build();
+            userAccountStatRepository.save(aStat);
         }
 
         for (GameType type : GameType.values()) {
@@ -121,16 +135,21 @@ public class UserService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
 
+        UserAccountStat aStat = userAccountStatRepository.findByUser(user)
+                .orElseThrow(() -> new IllegalArgumentException("계정 스탯이 생성되지 않은 유저입니다."));
         UserAsset asset = userAssetRepository.findByUser(user)
                 .orElseThrow(() -> new IllegalStateException("자산 정보가 생성되지 않은 유저입니다."));
         List<UserStat> stat = userStatRepository.findAllByUser(user)
                 .orElseThrow(() -> new IllegalStateException("게임 스탯이 생성되지 않은 유저입니다."));
 
+        UserTitle activeTitle = userTitleRepository.findEquippedTitleByUserId(user.getId())
+                .orElse(null);
+
         // Redis에서 현재 참여 중인 방 번호 가져오기
         Object roomIdObj = redisTemplate.opsForValue().get(USER_ROOM_KEY + user.getNickname());
         Long activeRoomId = (roomIdObj != null) ? Long.parseLong(roomIdObj.toString()) : null;
 
-        return UserProfileResponse.of(user, asset, stat, activeRoomId);
+        return UserProfileResponse.of(user, aStat, asset, stat, activeRoomId, activeTitle);
     }
 
     public Boolean checkNickname(String nickname) {
