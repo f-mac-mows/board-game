@@ -3,6 +3,7 @@ package mows.board.game.service;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
@@ -34,8 +35,10 @@ import mows.board.game.repository.UserStatRepository;
 import mows.board.game.repository.YachtGameLogRepository;
 import mows.board.game.repository.YachtGameRepository;
 import mows.board.game.repository.YachtScoreCardRepository;
+import mows.board.game.type.AchievementCode;
 import mows.board.game.type.GameStatus;
 import mows.board.game.type.GameType;
+import mows.board.game.type.TaskType;
 import mows.board.game.util.YachtCalculator;
 
 @Service
@@ -50,8 +53,9 @@ public class YachtService {
     private final RedisTemplate<String, Object> redisTemplate;
     private final SimpMessagingTemplate messagingTemplate;
     private final GameRoomRepository gameRoomRepository;
-    // TODO questServie.updateProgress(userId, "PLAY_COUNT", "YACHT", 1)
-    // TODO achievementService.updateProgress(userId, "PLAY_COUNT", "YACHT", 1)
+    private final AchievementService achievementService;
+    private final QuestService questService;
+    private final GameHistoryService gameHistoryService;
 
     private static final String GAME_STATUS_KEY = "yacht:status:";
     private final Random random = new Random();
@@ -202,6 +206,40 @@ public class YachtService {
         game.setStatus(GameStatus.FINISHED);
         game.setWinnerNickname(winner);
 
+        // MongoDB 전적 기록
+        List<Long> playerIds = cards.stream()
+            .map(card -> userRepository.findByNickname(card.getNickname()).map(User::getId).orElse(null))
+            .filter(Objects::nonNull)
+            .toList();
+            
+        Long winnerId = userRepository.findByNickname(winner).map(User::getId).orElse(null);
+        
+        gameHistoryService.recordGame(
+            GameType.YACHT, 
+            playerIds, 
+            winnerId, 
+            Map.of("p1Score", p1.getTotalScore(), "p2Score", p2.getTotalScore())
+        );
+
+        // 퀘스트 및 업적 업데이트 연동
+        for (YachtScoreCard card : cards) {
+            User user = userRepository.findByNickname(card.getNickname()).orElseThrow();
+            Long userId = user.getId();
+            boolean isWinner = winner.equals(card.getNickname());
+
+            // 전반적인 플레이 카운트 상승
+            questService.updateProgress(userId, TaskType.PLAY_COUNT, GameType.YACHT, 1);
+            
+            // 승리했을 경우 승리 퀘스트 상승
+            if (isWinner) {
+                questService.updateProgress(userId, TaskType.WIN_COUNT, GameType.YACHT, 1);
+                achievementService.updateProgress(userId, AchievementCode.WIN_10_GAMES, 1);
+            }
+            
+            // 유저 기본 전적/자산 업데이트
+            updatePlayerResult(card.getNickname(), winner);
+        }
+
         // 방 및 유저 세션 초기화
         GameRoom room = game.getGameRoom();
         Long originalRoomId = null;
@@ -223,11 +261,6 @@ public class YachtService {
                 // 2. 준비 상태 초기화
                 redisTemplate.opsForHash().put(readyKey, nickname, "false");
             }
-        }
-
-        // 유저 전적 및 자산 업데이트
-        for (YachtScoreCard card : cards) {
-            updatePlayerResult(card.getNickname(), winner);
         }
 
         logRepository.save(YachtGameLog.builder().gameId(game.getId()).action("GAME_END")

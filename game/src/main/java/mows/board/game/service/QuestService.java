@@ -20,6 +20,8 @@ import mows.board.game.repository.UserAccountStatRepository;
 import mows.board.game.repository.UserAssetRepository;
 import mows.board.game.repository.UserQuestRepository;
 import mows.board.game.repository.UserRepository;
+import mows.board.game.type.GameType;
+import mows.board.game.type.TaskType;
 
 @Service
 @RequiredArgsConstructor
@@ -67,15 +69,15 @@ public class QuestService {
      * 퀘스트 진행도 업데이트 (게임 종료 후 호출)
      */
     @Transactional
-    public void updateProgress(Long userId, String taskType, String gameType, int amount) {
+    public void updateProgress(Long userId, TaskType taskType, GameType gameType, int amount) {
         List<UserQuest> todayQuests = userQuestRepository.findAllByUserIdAndAssignedDate(userId, LocalDate.now());
 
         for (UserQuest uq : todayQuests) {
             Quest master = uq.getQuest();
             
             // TaskType과 GameType이 일치하는지 확인 (gameType은 null일 수 있음)
-            boolean isSameTask = master.getTaskType().name().equals(taskType);
-            boolean isSameGame = master.getGameType() == null || master.getGameType().name().equals(gameType);
+            boolean isSameTask = master.getTaskType() == taskType;
+            boolean isSameGame = master.getGameType() == null || master.getGameType() == gameType;
 
             if (isSameTask && isSameGame && !uq.isCompleted()) {
                 uq.incrementProgress(amount);

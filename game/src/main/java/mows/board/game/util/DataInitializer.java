@@ -15,9 +15,11 @@ import mows.board.game.repository.AchievementRepository;
 import mows.board.game.repository.QuestRepository;
 import mows.board.game.repository.TitleRepository;
 import mows.board.game.type.AchievementCategory;
+import mows.board.game.type.AchievementCode;
 import mows.board.game.type.GameType;
 import mows.board.game.type.RewardType;
 import mows.board.game.type.TaskType;
+import mows.board.game.type.TitleCode;
 
 @Component
 @RequiredArgsConstructor
@@ -33,9 +35,9 @@ public class DataInitializer implements CommandLineRunner {
         // 1. 초기 칭호 데이터
         if (titleRepository.count() == 0) {
             List<Title> titles = List.of(
-                Title.builder().code("START_DASH").name("입문자").description("보드게임 월드 입성").colorCode("#AFAFAF").build(),
-                Title.builder().code("GOLD_COLLECTOR").name("황금의 손").description("골드 보상 획득자").colorCode("#FFD700").build(),
-                Title.builder().code("DICE_MASTER").name("야추 마스터").description("다이스 게임의 숙련자").colorCode("#5555FF").build()
+                Title.builder().code(TitleCode.START_DASH).name("입문자").description("보드게임 월드 입성").colorCode("#AFAFAF").build(),
+                Title.builder().code(TitleCode.GOLD_COLLECTOR).name("황금의 손").description("골드 보상 획득자").colorCode("#FFD700").build(),
+                Title.builder().code(TitleCode.DICE_MASTER).name("야추 마스터").description("다이스 게임의 숙련자").colorCode("#5555FF").build()
             );
             titleRepository.saveAll(titles);
         }
@@ -44,7 +46,7 @@ public class DataInitializer implements CommandLineRunner {
         if (achievementRepository.count() == 0) {
             List<Achievement> achievements = List.of(
                 Achievement.builder()
-                    .code("WIN_10_GAMES")
+                    .code(AchievementCode.WIN_10_GAMES)
                     .category(AchievementCategory.COMBAT)
                     .title("승리를 향하여")
                     .description("게임에서 10회 승리하세요.")
@@ -52,7 +54,7 @@ public class DataInitializer implements CommandLineRunner {
                     .reward(new Reward(RewardType.GOLD, "5000", "5,000 Gold"))
                     .build(),
                 Achievement.builder()
-                    .code("REACH_LEVEL_10")
+                    .code(AchievementCode.REACH_LEVEL_10)
                     .category(AchievementCategory.SPECIAL)
                     .title("중견 게이머")
                     .description("계정 레벨 10 달성")

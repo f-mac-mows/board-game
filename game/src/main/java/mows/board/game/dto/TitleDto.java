@@ -4,13 +4,14 @@ import lombok.Builder;
 import lombok.Getter;
 import mows.board.game.entity.Title;
 import mows.board.game.entity.UserTitle;
+import mows.board.game.type.TitleCode;
 
 public class TitleDto {
 
     @Getter
     @Builder
     public static class Response {
-        private String code;
+        private TitleCode code;
         private String name;
         private String description;
         private String colorCode;

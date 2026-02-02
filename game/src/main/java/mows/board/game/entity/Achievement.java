@@ -13,6 +13,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import mows.board.game.type.AchievementCategory;
+import mows.board.game.type.AchievementCode;
 
 @Entity
 @Getter
@@ -22,8 +23,9 @@ public class Achievement {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Enumerated(EnumType.STRING)
     @Column(unique = true, nullable = false)
-    private String code;
+    private AchievementCode code;
 
     @Enumerated(EnumType.STRING)
     private AchievementCategory category;
@@ -39,7 +41,7 @@ public class Achievement {
     private boolean isHidden;
 
     @Builder
-    public Achievement(String code, AchievementCategory category, String title, String description, 
+    public Achievement(AchievementCode code, AchievementCategory category, String title, String description, 
                        String icon, int maxProgress, Reward reward, boolean isHidden) {
         this.code = code;
         this.category = category;

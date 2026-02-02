@@ -15,6 +15,7 @@ import mows.board.game.dto.AchievementDto;
 import mows.board.game.entity.User;
 import mows.board.game.repository.UserRepository;
 import mows.board.game.service.AchievementService;
+import mows.board.game.type.AchievementCode;
 
 @RestController
 @RequestMapping("/api/v1/achievements")
@@ -40,7 +41,7 @@ public class AchievementController {
     @PostMapping("/{code}/claim")
     public ResponseEntity<AchievementDto.RewardResponse> claimAchievementReward(
         @AuthenticationPrincipal String email,
-        @PathVariable String code
+        @PathVariable AchievementCode code
     ) {
         User user = userRepository.findByEmail(email).orElseThrow();
         AchievementDto.RewardResponse response = achievementService.claimReward(user.getId(), code);

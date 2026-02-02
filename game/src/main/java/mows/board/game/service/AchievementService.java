@@ -21,6 +21,7 @@ import mows.board.game.repository.UserAccountStatRepository;
 import mows.board.game.repository.UserAchievementRepository;
 import mows.board.game.repository.UserAssetRepository;
 import mows.board.game.repository.UserRepository;
+import mows.board.game.type.AchievementCode;
 
 @Service
 @Transactional(readOnly = true)
@@ -42,7 +43,7 @@ public class AchievementService {
         List<Achievement> allAchievements = achievementRepository.findAll();
 
         // 2. 유저의 진행 내역 조회 및 Map 변환
-        Map<String, UserAchievement> progressMap = userAchievementRepository.findAllByUserIdWithAchievement(userId)
+        Map<AchievementCode, UserAchievement> progressMap = userAchievementRepository.findAllByUserIdWithAchievement(userId)
                 .stream()
                 .collect(Collectors.toMap(ua -> ua.getAchievement().getCode(), ua -> ua));
 
@@ -57,7 +58,7 @@ public class AchievementService {
      * @param increment 증가시킬 수치 (단순 세팅이 아니라 누적일 경우 사용)
      */
     @Transactional
-    public void updateProgress(Long userId, String code, int increment) {
+    public void updateProgress(Long userId, AchievementCode code, int increment) {
         UserAchievement ua = userAchievementRepository.findByUserIdAndAchievementCode(userId, code)
                 .orElseGet(() -> createInitialUserAchievement(userId, code));
             
@@ -70,7 +71,7 @@ public class AchievementService {
      * 보상 수령 로직
      */
     @Transactional
-    public AchievementDto.RewardResponse claimReward(Long userId, String code) {
+    public AchievementDto.RewardResponse claimReward(Long userId, AchievementCode code) {
         UserAchievement ua = userAchievementRepository.findByUserIdAndAchievementCode(userId, code)
                 .orElseThrow(() -> new IllegalArgumentException("해당 업적 진행 내역이 없습니다."));
 
@@ -115,7 +116,7 @@ public class AchievementService {
     /**
      * 유저의 특정 업적 진행 내역이 없을 경우 초기 레코드를 생성합니다.
      */
-    private UserAchievement createInitialUserAchievement(Long userId, String code) {
+    private UserAchievement createInitialUserAchievement(Long userId, AchievementCode code) {
         // 1. 유저 존재 확인
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("유저를 찾을 수 없습니다. ID: " + userId));

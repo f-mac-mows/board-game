@@ -1,5 +1,7 @@
 package mows.board.game.dto;
 
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -7,6 +9,7 @@ import lombok.NoArgsConstructor;
 import mows.board.game.entity.Achievement;
 import mows.board.game.entity.UserAchievement;
 import mows.board.game.type.AchievementCategory;
+import mows.board.game.type.AchievementCode;
 import mows.board.game.type.RewardType;
 
 public class AchievementDto {
@@ -14,7 +17,7 @@ public class AchievementDto {
     @Getter
     @Builder
     public static class Response {
-        private String id; // 프론트엔드 인터페이스에 맞춰 code를 id로 전달
+        private AchievementCode id; // 프론트엔드 인터페이스에 맞춰 code를 id로 전달
         private AchievementCategory category;
         private String title;
         private String description;
@@ -60,7 +63,8 @@ public class AchievementDto {
     @Getter
     @NoArgsConstructor
     public static class ProgressUpdate {
-        private String achievementCode;
+        @Enumerated(EnumType.STRING)
+        private AchievementCode achievementCode;
         private int increment;
     }
 }
