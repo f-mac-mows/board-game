@@ -21,6 +21,7 @@ public class GameHistoryResponse {
 
     public static GameHistoryResponse from(GameHistory history) {
         return GameHistoryResponse.builder()
+                    .gameId(history.getGameId())
                     .gameType(history.getGameType())
                     .detail(history.getGameDetail())
                     .createdAt(history.getCreatedAt())
