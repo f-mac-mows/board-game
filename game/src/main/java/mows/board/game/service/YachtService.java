@@ -93,6 +93,21 @@ public class YachtService {
     }
 
     public void updateKeepStatus(Long gameId, String sender, List<Integer> keepIndices) {
+        YachtGame game = yachtGameRepository.findById(gameId)
+            .orElseThrow(() -> new IllegalArgumentException("게임을 찾을 수 없습니다."));
+    
+        // 현재 주사위 상태 ("1,2,3,4,5" 등)를 리스트로 변환
+        List<Integer> currentDiceValues = Arrays.stream(game.getDiceValues().split(","))
+                .filter(s -> !s.equals("e")) // 'e'가 아닌 것만 처리
+                .map(Integer::parseInt)
+                .toList();
+
+        // keepIndices(인덱스)를 바탕으로 실제 눈금(diceValues) 추출
+        List<Integer> actualDiceValues = keepIndices.stream()
+            .filter(idx -> idx >= 0 && idx < currentDiceValues.size())
+            .map(currentDiceValues::get)
+            .collect(Collectors.toList());
+
         Long ttl = redisTemplate.getExpire("yacht:timer:" + gameId, TimeUnit.SECONDS);
     
         messagingTemplate.convertAndSend("/topic/game/" + gameId, KeepIndicesRequest.builder()
@@ -106,7 +121,7 @@ public class YachtService {
         if (lastLog.isPresent() && 
             lastLog.get().getAction() == LogAction.KEEP && 
             lastLog.get().getNickname().equals(sender) &&
-            Objects.equals(lastLog.get().getDiceValues(), keepIndices)) {
+            Objects.equals(lastLog.get().getDiceValues(), actualDiceValues)) {
             return; // 중복 로그 방지
         }
 
@@ -115,7 +130,7 @@ public class YachtService {
                 .gameType(GameType.YACHT)
                 .nickname(sender)
                 .action(LogAction.KEEP)
-                .diceValues(keepIndices)
+                .diceValues(actualDiceValues)
                 .timestamp(LocalDateTime.now())
                 .build());
     }

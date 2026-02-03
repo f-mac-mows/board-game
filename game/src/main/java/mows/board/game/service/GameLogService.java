@@ -33,11 +33,8 @@ public class GameLogService {
             entities = logRepository.findByGameTypeAndGameIdOrderByIdAsc(gameType, gameId, pageable);
         } else {
             // lastId보다 과거인 20개
-            entities = logRepository.findByGameTypeAndGameIdAndIdLessThanOrderByIdAsc(gameType, gameId, lastId, pageable);
+            entities = logRepository.findByGameTypeAndGameIdAndIdGreaterThanOrderByIdAsc(gameType, gameId, lastId, pageable);
         }
-
-        // DB에서 최신순(Desc)으로 가져왔으므로, 리스트 순서를 시간순(Asc)으로 반전
-        java.util.Collections.reverse(entities);
 
         List<GameLogResponse> logs = entities.stream()
                 .map(GameLogResponse::fromEntity)
