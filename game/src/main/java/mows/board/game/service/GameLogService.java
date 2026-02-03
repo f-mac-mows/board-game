@@ -4,11 +4,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
 import mows.board.game.dto.GameLogResponse;
+import mows.board.game.entity.BaseGameLog;
 import mows.board.game.repository.GameLogRepository;
 import mows.board.game.type.GameType;
 import mows.board.game.type.LogAction;
@@ -20,14 +23,29 @@ public class GameLogService {
 
     private final GameLogRepository logRepository;
 
-    public List<GameLogResponse> getGameLogs(GameType gameType, Long gameId) {
-        List<GameLogResponse> allLogs = logRepository.findByGameTypeAndGameIdOrderByTimestampAsc(gameType, gameId)
-                .stream()
+    public List<GameLogResponse> getGameLogs(GameType gameType, Long gameId, String lastId) {
+        // 한 번에 20개씩 끊어서 가져옴
+        Pageable pageable = PageRequest.of(0, 20);
+        
+        List<BaseGameLog> entities;
+        if (lastId == null || lastId.isEmpty()) {
+            // 처음 조회 시 가장 최신 로그 20개
+            entities = logRepository.findByGameTypeAndGameIdOrderByIdDesc(gameType, gameId, pageable);
+        } else {
+            // lastId보다 과거인 로그 20개
+            entities = logRepository.findByGameTypeAndGameIdAndIdLessThanOrderByIdDesc(gameType, gameId, lastId, pageable);
+        }
+
+        // DB에서 최신순(Desc)으로 가져왔으므로, 리스트 순서를 시간순(Asc)으로 반전
+        java.util.Collections.reverse(entities);
+
+        List<GameLogResponse> logs = entities.stream()
                 .map(GameLogResponse::fromEntity)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
 
-        return limitConsecutiveKeeps(allLogs, 5);
+        // KEEP 압축 로직 적용
+        return limitConsecutiveKeeps(logs, 5);
     }
 
     /**
