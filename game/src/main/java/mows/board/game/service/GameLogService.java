@@ -29,11 +29,11 @@ public class GameLogService {
         
         List<BaseGameLog> entities;
         if (lastId == null || lastId.isEmpty()) {
-            // 처음 조회 시 가장 최신 로그 20개
-            entities = logRepository.findByGameTypeAndGameIdOrderByIdDesc(gameType, gameId, pageable);
+            // 처음 조회 시 가장 과거순 로그 20개
+            entities = logRepository.findByGameTypeAndGameIdOrderByIdAsc(gameType, gameId, pageable);
         } else {
-            // lastId보다 과거인 로그 20개
-            entities = logRepository.findByGameTypeAndGameIdAndIdLessThanOrderByIdDesc(gameType, gameId, lastId, pageable);
+            // lastId보다 과거인 20개
+            entities = logRepository.findByGameTypeAndGameIdAndIdLessThanOrderByIdAsc(gameType, gameId, lastId, pageable);
         }
 
         // DB에서 최신순(Desc)으로 가져왔으므로, 리스트 순서를 시간순(Asc)으로 반전
