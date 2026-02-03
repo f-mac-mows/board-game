@@ -1,0 +1,22 @@
+package mows.board.game.type;
+
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+@Getter
+@AllArgsConstructor
+public enum GameErrorCode {
+    // 공통 에러 (1000번대)
+    INVALID_ARGUMENT("COMMON_1001", "유효하지 않은 인자값입니다."),
+    INVALID_STATE("COMMON_1002", "부적절한 게임 상태입니다."),
+    DATA_NOT_FOUND("COMMON_1003", "데이터를 찾을 수 없습니다."),
+    
+    // 요트다이스 전용 (2000번대)
+    NOT_YOUR_TURN("YACHT_2001", "현재 당신의 차례가 아닙니다."),
+    NO_MORE_ROLLS("YACHT_2002", "주사위를 더 이상 굴릴 수 없습니다."),
+    ALREADY_FILLED("YACHT_2003", "이미 점수가 기입된 항목입니다."),
+    INVALID_CATEGORY("YACHT_2004", "유효하지 않은 카테고리입니다.");
+
+    private final String code;
+    private final String defaultMessage;
+}

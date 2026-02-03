@@ -1,9 +1,9 @@
 package mows.board.game.service;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.EntityNotFoundException;
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import mows.board.game.entity.Title;
 import mows.board.game.entity.User;

@@ -32,6 +32,7 @@ import mows.board.game.repository.YachtGameRepository;
 import mows.board.game.repository.YachtScoreCardRepository;
 import mows.board.game.service.YachtService;
 import mows.board.game.type.GameStatus;
+import mows.board.game.type.YachtCategory;
 import mows.board.game.util.YachtCalculator;
 
 @ExtendWith(MockitoExtension.class)
@@ -94,7 +95,7 @@ public class YachtServiceTest {
 
         // when & then
         assertThrows(GameException.class, () -> 
-            yachtService.recordScore(gameId, user, "ONES")
+            yachtService.recordScore(gameId, user, YachtCategory.ONES)
         );
     }
 

@@ -9,5 +9,6 @@ import mows.board.game.entity.UserAsset;
 
 public interface UserAssetRepository extends JpaRepository<UserAsset, Long> {
     Optional<UserAsset> findByUser(User user);
+    Optional<UserAsset> findByUserId(Long userId);
     boolean existsByUser(User user);
 }

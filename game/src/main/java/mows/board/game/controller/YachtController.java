@@ -125,10 +125,7 @@ public class YachtController {
       // 에러 응답 객체 생성
       ErrorResponse errorResponse;
       if (e instanceof GameException ge) {
-        errorResponse = ErrorResponse.builder()
-                .code(ge.getErrorCode())
-                .message(ge.getMessage())
-                .build();
+        errorResponse = ErrorResponse.of(ge.getErrorCode(), ge.getMessage());
       } else {
         errorResponse = ErrorResponse.builder()
                 .code("INTERNAL_SERVER_ERROR")

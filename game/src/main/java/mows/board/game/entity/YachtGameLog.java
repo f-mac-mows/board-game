@@ -3,23 +3,31 @@ package mows.board.game.entity;
 import java.time.LocalDateTime;
 import java.util.List;
 
-import org.springframework.data.mongodb.core.mapping.Document;
-import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.TypeAlias;
+
 import lombok.AllArgsConstructor;
-import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
+import mows.board.game.type.GameType;
+import mows.board.game.type.LogAction;
+import mows.board.game.type.YachtCategory;
 
-@Document(collection = "yacht_game_logs")
-@Getter @Builder
+@Getter @SuperBuilder
 @NoArgsConstructor @AllArgsConstructor
-public class YachtGameLog {
-    @Id
-    private String id;
-    private Long gameId;
-    private String nickname;
-    private String action;
-    private String category;
+@TypeAlias("yacht")
+public class YachtGameLog extends BaseGameLog {
+    private YachtCategory category;
     private List<Integer> diceValues;
-    private LocalDateTime timestamp;
+
+    public static YachtGameLog of(Long gameId, String nickname, LogAction action, List<Integer> diceValues) {
+        return YachtGameLog.builder()
+                .gameId(gameId)
+                .nickname(nickname)
+                .gameType(GameType.YACHT)
+                .action(action)
+                .diceValues(diceValues)
+                .timestamp(LocalDateTime.now())
+                .build();
+    }
 }

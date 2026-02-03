@@ -6,6 +6,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import mows.board.game.type.YachtCategory;
 
 @Getter
 @NoArgsConstructor
@@ -13,5 +14,5 @@ import lombok.NoArgsConstructor;
 @Builder
 public class ScoreRecordRequest {
     @NotBlank @Size(max = 20)
-    private String category;
+    private YachtCategory category;
 }

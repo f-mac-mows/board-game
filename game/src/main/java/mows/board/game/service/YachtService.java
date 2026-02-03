@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -12,8 +13,8 @@ import java.util.stream.Collectors;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import mows.board.game.dto.DiceStatusResponse;
 import mows.board.game.dto.KeepIndicesRequest;
@@ -29,16 +30,19 @@ import mows.board.game.entity.YachtGameLog;
 import mows.board.game.entity.YachtScoreCard;
 import mows.board.game.exception.GameException;
 import mows.board.game.repository.UserRepository;
+import mows.board.game.repository.GameLogRepository;
 import mows.board.game.repository.GameRoomRepository;
 import mows.board.game.repository.UserAssetRepository;
 import mows.board.game.repository.UserStatRepository;
-import mows.board.game.repository.YachtGameLogRepository;
 import mows.board.game.repository.YachtGameRepository;
 import mows.board.game.repository.YachtScoreCardRepository;
 import mows.board.game.type.AchievementCode;
+import mows.board.game.type.GameErrorCode;
 import mows.board.game.type.GameStatus;
 import mows.board.game.type.GameType;
+import mows.board.game.type.LogAction;
 import mows.board.game.type.TaskType;
+import mows.board.game.type.YachtCategory;
 import mows.board.game.util.YachtCalculator;
 
 @Service
@@ -46,7 +50,7 @@ import mows.board.game.util.YachtCalculator;
 public class YachtService {
     private final YachtGameRepository yachtGameRepository;
     private final YachtScoreCardRepository scoreCardRepository;
-    private final YachtGameLogRepository logRepository;
+    private final GameLogRepository logRepository;
     private final UserRepository userRepository;
     private final UserStatRepository userStatRepository;
     private final UserAssetRepository userAssetRepository;
@@ -97,6 +101,23 @@ public class YachtService {
                 .keepIndices(keepIndices)
                 .remainingSeconds(ttl != null && ttl > 0 ? ttl : 0) // 필드 추가 필요
                 .build());
+
+        Optional<YachtGameLog> lastLog = logRepository.findTopByGameTypeAndGameIdOrderByTimestampDesc(GameType.YACHT, gameId);
+        if (lastLog.isPresent() && 
+            lastLog.get().getAction() == LogAction.KEEP && 
+            lastLog.get().getNickname().equals(sender) &&
+            Objects.equals(lastLog.get().getDiceValues(), keepIndices)) {
+            return; // 중복 로그 방지
+        }
+
+        logRepository.save(YachtGameLog.builder()
+                .gameId(gameId)
+                .gameType(GameType.YACHT)
+                .nickname(sender)
+                .action(LogAction.KEEP)
+                .diceValues(keepIndices)
+                .timestamp(LocalDateTime.now())
+                .build());
     }
 
     @Transactional
@@ -105,11 +126,11 @@ public class YachtService {
                 .orElseThrow(() -> new IllegalArgumentException("게임을 찾을 수 없습니다."));
 
         if (!game.getTurnNickname().equals(userNickname)) {
-            throw new GameException("NOT_YOUR_TURN", "현재 당신의 차례가 아닙니다.");
+            throw new GameException(GameErrorCode.NOT_YOUR_TURN, "현재 당신의 차례가 아닙니다.");
         }
 
         if (game.getRemainingRolls() <= 0) {
-            throw new GameException("NO_MORE_ROLLS", "주사위를 더 이상 굴릴 수 없습니다.");
+            throw new GameException(GameErrorCode.NO_MORE_ROLLS, "주사위를 더 이상 굴릴 수 없습니다.");
         }
 
         String[] currentDiceStr = game.getDiceValues().split(",");
@@ -133,7 +154,7 @@ public class YachtService {
         redisTemplate.opsForHash().put(redisKey, "remaining", String.valueOf(game.getRemainingRolls()));
         redisTemplate.expire(redisKey, 45, TimeUnit.MINUTES);
 
-        logRepository.save(YachtGameLog.builder().gameId(gameId).nickname(userNickname).action("ROLL")
+        logRepository.save(YachtGameLog.builder().gameId(gameId).gameType(GameType.YACHT).nickname(userNickname).action(LogAction.ROLL)
                 .diceValues(Arrays.stream(dice).boxed().toList()).timestamp(LocalDateTime.now()).build());
 
         startTurnTimer(gameId);
@@ -146,7 +167,7 @@ public class YachtService {
     }
 
     @Transactional
-    public void recordScore(Long gameId, String nickname, String category) {
+    public void recordScore(Long gameId, String nickname, YachtCategory category) {
         YachtGame game = yachtGameRepository.findById(gameId).orElseThrow();
             
         if (!game.getTurnNickname().equals(nickname)) throw new IllegalStateException("당신의 턴이 아닙니다.");
@@ -162,8 +183,8 @@ public class YachtService {
         clearTurnTimer(gameId);
         endTurn(game);
 
-        logRepository.save(YachtGameLog.builder().gameId(gameId).nickname(nickname).action("RECORD")
-                .category(category).timestamp(LocalDateTime.now()).build());
+        logRepository.save(YachtGameLog.builder().gameId(gameId).gameType(GameType.YACHT).nickname(nickname).action(LogAction.RECORD)
+                .category(category).diceValues(Arrays.stream(dice).boxed().toList()).timestamp(LocalDateTime.now()).build());
 
         List<YachtScoreCard> allCards = scoreCardRepository.findByYachtGameId(gameId);
         boolean finished = isGameFinished(allCards);
@@ -215,7 +236,8 @@ public class YachtService {
         Long winnerId = userRepository.findByNickname(winner).map(User::getId).orElse(null);
         
         gameHistoryService.recordGame(
-            GameType.YACHT, 
+            game.getId(),
+            GameType.YACHT,
             playerIds, 
             winnerId, 
             Map.of("p1Score", p1.getTotalScore(), "p2Score", p2.getTotalScore())
@@ -263,7 +285,7 @@ public class YachtService {
             }
         }
 
-        logRepository.save(YachtGameLog.builder().gameId(game.getId()).action("GAME_END")
+        logRepository.save(YachtGameLog.builder().gameId(game.getId()).gameType(GameType.YACHT).action(LogAction.GAME_END)
                 .nickname(winner).diceValues(List.of(p1.getTotalScore(), p2.getTotalScore()))
                 .timestamp(LocalDateTime.now()).build());
 
@@ -291,7 +313,7 @@ public class YachtService {
                 .orElseThrow(() -> new IllegalArgumentException("점수판을 찾을 수 없습니다."));
 
         // 비어있는 칸 찾기
-        String autoCategory = findFirstEmptyCategory(card);
+        YachtCategory autoCategory = findFirstEmptyCategory(card);
 
         // 0점 기입
         applyScoreToCard(card, autoCategory, 0);
@@ -302,8 +324,9 @@ public class YachtService {
         // MongoDB에 타임아웃 로그 기록
         logRepository.save(YachtGameLog.builder()
                 .gameId(gameId)
+                .gameType(GameType.YACHT)
                 .nickname(currentTurn)
-                .action("TIMEOUT_AUTO_RECORD")
+                .action(LogAction.TIMEOUT_AUTO_RECORD)
                 .category(autoCategory)
                 .timestamp(LocalDateTime.now())
                 .build());
@@ -315,7 +338,7 @@ public class YachtService {
         sendGameEvent(gameId, YachtEvent.builder()
             .type(YachtEvent.EventType.TURN_CHANGED)
             .sender("SYSTEM")
-            .data(currentTurn + "님의 시간 초과로 " + autoCategory + " 항목이 0점 처리되었습니다.")
+            .data(currentTurn + "님의 시간 초과로 " + autoCategory.getLabel() + " 항목이 0점 처리되었습니다.")
             .nextTurn(game.getTurnNickname())
             .build());
 
@@ -332,7 +355,7 @@ public class YachtService {
         List<YachtScoreCard> cards = scoreCardRepository.findByYachtGameId(gameId);
         
         if (cards.isEmpty()) {
-            throw new GameException("DATA_NOT_FOUND", "게임 결과 데이터를 찾을 수 없습니다.");
+            throw new GameException(GameErrorCode.DATA_NOT_FOUND, "게임 결과 데이터를 찾을 수 없습니다.");
         }
 
         List<ScoreCardResponse> dtoList = cards.stream()
@@ -389,39 +412,42 @@ public class YachtService {
         }
     }
 
-    private int calculateScore(int[] dice, String category) {
-        return switch (category.toUpperCase()) {
-            case "ONES" -> YachtCalculator.calculateSubTotal(dice, 1);
-            case "TWOS" -> YachtCalculator.calculateSubTotal(dice, 2);
-            case "THREES" -> YachtCalculator.calculateSubTotal(dice, 3);
-            case "FOURS" -> YachtCalculator.calculateSubTotal(dice, 4);
-            case "FIVES" -> YachtCalculator.calculateSubTotal(dice, 5);
-            case "SIXES" -> YachtCalculator.calculateSubTotal(dice, 6);
-            case "CHOICE" -> YachtCalculator.calculateSum(dice);
-            case "FOUR_OF_A_KIND" -> YachtCalculator.calculateFourOfAKind(dice);
-            case "FULL_HOUSE" -> YachtCalculator.calculateFullHouse(dice);
-            case "SMALL_STRAIGHT" -> YachtCalculator.calculateSmallStraight(dice);
-            case "LARGE_STRAIGHT" -> YachtCalculator.calculateLargeStraight(dice);
-            case "YACHT" -> YachtCalculator.calculateYacht(dice);
+    private int calculateScore(int[] dice, YachtCategory category) {
+        return switch (category) {
+            case ONES -> YachtCalculator.calculateSubTotal(dice, 1);
+            case TWOS -> YachtCalculator.calculateSubTotal(dice, 2);
+            case THREES -> YachtCalculator.calculateSubTotal(dice, 3);
+            case FOURS -> YachtCalculator.calculateSubTotal(dice, 4);
+            case FIVES -> YachtCalculator.calculateSubTotal(dice, 5);
+            case SIXES -> YachtCalculator.calculateSubTotal(dice, 6);
+            case CHOICE -> YachtCalculator.calculateSum(dice);
+            case FOUR_OF_A_KIND -> YachtCalculator.calculateFourOfAKind(dice);
+            case FULL_HOUSE -> YachtCalculator.calculateFullHouse(dice);
+            case SMALL_STRAIGHT -> YachtCalculator.calculateSmallStraight(dice);
+            case LARGE_STRAIGHT -> YachtCalculator.calculateLargeStraight(dice);
+            case YACHT -> YachtCalculator.calculateYacht(dice);
             default -> throw new IllegalArgumentException("Invalid category");
         };
     }
 
-    private void applyScoreToCard(YachtScoreCard card, String category, int score) {
-        switch (category.toUpperCase()) {
-            case "ONES" -> { if(card.getOnes() != null) throw new GameException("ALREADY_FILLED", "Ones"); card.setOnes(score); }
-            case "TWOS" -> { if(card.getTwos() != null) throw new GameException("ALREADY_FILLED", "Twos"); card.setTwos(score); }
-            case "THREES" -> { if(card.getThrees() != null) throw new GameException("ALREADY_FILLED", "Threes"); card.setThrees(score); }
-            case "FOURS" -> { if(card.getFours() != null) throw new GameException("ALREADY_FILLED", "Fours"); card.setFours(score); }
-            case "FIVES" -> { if(card.getFives() != null) throw new GameException("ALREADY_FILLED", "Fives"); card.setFives(score); }
-            case "SIXES" -> { if(card.getSixes() != null) throw new GameException("ALREADY_FILLED", "Sixes"); card.setSixes(score); }
-            case "CHOICE" -> { if(card.getChoice() != null) throw new GameException("ALREADY_FILLED", "Choice"); card.setChoice(score); }
-            case "FOUR_OF_A_KIND" -> { if(card.getFourOfAKind() != null) throw new GameException("ALREADY_FILLED", "4Kind"); card.setFourOfAKind(score); }
-            case "FULL_HOUSE" -> { if(card.getFullHouse() != null) throw new GameException("ALREADY_FILLED", "FullHouse"); card.setFullHouse(score); }
-            case "SMALL_STRAIGHT" -> { if(card.getSmallStraight() != null) throw new GameException("ALREADY_FILLED", "S-Straight"); card.setSmallStraight(score); }
-            case "LARGE_STRAIGHT" -> { if(card.getLargeStraight() != null) throw new GameException("ALREADY_FILLED", "L-Straight"); card.setLargeStraight(score); }
-            case "YACHT" -> { if(card.getYacht() != null) throw new GameException("ALREADY_FILLED", "Yacht"); card.setYacht(score); }
-            default -> throw new GameException("INVALID_CATEGORY", category);
+    private void applyScoreToCard(YachtScoreCard card, YachtCategory category, int score) {
+        if (category == null) {
+            throw new GameException(GameErrorCode.INVALID_CATEGORY);
+        }
+        switch (category) {
+            case ONES -> { if(card.getOnes() != null) throw new GameException(GameErrorCode.ALREADY_FILLED, "Ones"); card.setOnes(score); }
+            case TWOS -> { if(card.getTwos() != null) throw new GameException(GameErrorCode.ALREADY_FILLED, "Twos"); card.setTwos(score); }
+            case THREES -> { if(card.getThrees() != null) throw new GameException(GameErrorCode.ALREADY_FILLED, "Threes"); card.setThrees(score); }
+            case FOURS -> { if(card.getFours() != null) throw new GameException(GameErrorCode.ALREADY_FILLED, "Fours"); card.setFours(score); }
+            case FIVES -> { if(card.getFives() != null) throw new GameException(GameErrorCode.ALREADY_FILLED, "Fives"); card.setFives(score); }
+            case SIXES -> { if(card.getSixes() != null) throw new GameException(GameErrorCode.ALREADY_FILLED, "Sixes"); card.setSixes(score); }
+            case CHOICE -> { if(card.getChoice() != null) throw new GameException(GameErrorCode.ALREADY_FILLED, "Choice"); card.setChoice(score); }
+            case FOUR_OF_A_KIND -> { if(card.getFourOfAKind() != null) throw new GameException(GameErrorCode.ALREADY_FILLED, "4Kind"); card.setFourOfAKind(score); }
+            case FULL_HOUSE -> { if(card.getFullHouse() != null) throw new GameException(GameErrorCode.ALREADY_FILLED, "FullHouse"); card.setFullHouse(score); }
+            case SMALL_STRAIGHT -> { if(card.getSmallStraight() != null) throw new GameException(GameErrorCode.ALREADY_FILLED, "S-Straight"); card.setSmallStraight(score); }
+            case LARGE_STRAIGHT -> { if(card.getLargeStraight() != null) throw new GameException(GameErrorCode.ALREADY_FILLED, "L-Straight"); card.setLargeStraight(score); }
+            case YACHT -> { if(card.getYacht() != null) throw new GameException(GameErrorCode.ALREADY_FILLED, "Yacht"); card.setYacht(score); }
+            default -> throw new GameException(GameErrorCode.INVALID_CATEGORY);
         }
     }
 
@@ -463,19 +489,19 @@ public class YachtService {
         redisTemplate.delete("yacht:timer:" + gameId);
     }
 
-    private String findFirstEmptyCategory(YachtScoreCard card) {
-        if (card.getOnes() == null) return "ONES";
-        if (card.getTwos() == null) return "TWOS";
-        if (card.getThrees() == null) return "THREES";
-        if (card.getFours() == null) return "FOURS";
-        if (card.getFives() == null) return "FIVES";
-        if (card.getSixes() == null) return "SIXES";
-        if (card.getChoice() == null) return "CHOICE";
-        if (card.getFourOfAKind() == null) return "FOUR_OF_A_KIND";
-        if (card.getFullHouse() == null) return "FULL_HOUSE";
-        if (card.getSmallStraight() == null) return "SMALL_STRAIGHT";
-        if (card.getLargeStraight() == null) return "LARGE_STRAIGHT";
-        if (card.getYacht() == null) return "YACHT";
+    private YachtCategory findFirstEmptyCategory(YachtScoreCard card) {
+        if (card.getOnes() == null) return YachtCategory.ONES;
+        if (card.getTwos() == null) return YachtCategory.TWOS;
+        if (card.getThrees() == null) return YachtCategory.THREES;
+        if (card.getFours() == null) return YachtCategory.FOURS;
+        if (card.getFives() == null) return YachtCategory.FIVES;
+        if (card.getSixes() == null) return YachtCategory.SIXES;
+        if (card.getChoice() == null) return YachtCategory.CHOICE;
+        if (card.getFourOfAKind() == null) return YachtCategory.FOUR_OF_A_KIND;
+        if (card.getFullHouse() == null) return YachtCategory.FULL_HOUSE;
+        if (card.getSmallStraight() == null) return YachtCategory.SMALL_STRAIGHT;
+        if (card.getLargeStraight() == null) return YachtCategory.LARGE_STRAIGHT;
+        if (card.getYacht() == null) return YachtCategory.YACHT;
 
         throw new IllegalStateException("모든 점수판이 이미 채워져 있습니다.");
     }

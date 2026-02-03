@@ -1,0 +1,77 @@
+package mows.board.game.service;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import lombok.RequiredArgsConstructor;
+import mows.board.game.dto.GameLogResponse;
+import mows.board.game.repository.GameLogRepository;
+import mows.board.game.type.GameType;
+import mows.board.game.type.LogAction;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class GameLogService {
+
+    private final GameLogRepository logRepository;
+
+    public List<GameLogResponse> getGameLogs(GameType gameType, Long gameId) {
+        List<GameLogResponse> allLogs = logRepository.findByGameTypeAndGameIdOrderByTimestampAsc(gameType, gameId)
+                .stream()
+                .map(GameLogResponse::fromEntity)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+
+        return limitConsecutiveKeeps(allLogs, 5);
+    }
+
+    /**
+     * 연속된 KEEP 로그를 사용자별로 최대 maxCount개만 유지하도록 압축합니다.
+     */
+    private List<GameLogResponse> limitConsecutiveKeeps(List<GameLogResponse> logs, int maxCount) {
+        if (logs.isEmpty()) return logs;
+
+        List<GameLogResponse> result = new java.util.ArrayList<>();
+        List<GameLogResponse> keepBuffer = new java.util.ArrayList<>();
+        String lastNickname = "";
+
+        for (GameLogResponse log : logs) {
+            if (log.getAction() == LogAction.KEEP) {
+                // 동일 유저의 연속된 KEEP인 경우 버퍼에 추가
+                if (keepBuffer.isEmpty() || log.getNickname().equals(lastNickname)) {
+                    keepBuffer.add(log);
+                } else {
+                    // 유저가 바뀌면 이전 유저의 버퍼에서 최근 5개만 비우고 새 유저 시작
+                    flushKeepBuffer(result, keepBuffer, maxCount);
+                    keepBuffer.add(log);
+                }
+                lastNickname = log.getNickname();
+            } else {
+                // KEEP이 아닌 액션(ROLL, RECORD 등)이 나오면 버퍼 비우고 현재 로그 추가
+                flushKeepBuffer(result, keepBuffer, maxCount);
+                result.add(log);
+                lastNickname = ""; // 연속성 끊김
+            }
+        }
+        // 남은 버퍼 처리
+        flushKeepBuffer(result, keepBuffer, maxCount);
+
+        return result;
+    }
+
+    private void flushKeepBuffer(List<GameLogResponse> result, List<GameLogResponse> buffer, int maxCount) {
+        if (!buffer.isEmpty()) {
+            // 최근 순(마지막)으로 maxCount개만 추출
+            int start = Math.max(0, buffer.size() - maxCount);
+            for (int i = start; i < buffer.size(); i++) {
+                result.add(buffer.get(i));
+            }
+            buffer.clear();
+        }
+    }
+}

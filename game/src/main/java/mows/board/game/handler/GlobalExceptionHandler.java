@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import mows.board.game.dto.ErrorResponse;
 import mows.board.game.exception.GameException;
+import mows.board.game.type.GameErrorCode;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -16,36 +17,35 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(GameException.class)
     public ResponseEntity<ErrorResponse> handleGameException(GameException e) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ErrorResponse.builder()
-                        .code(e.getErrorCode())
-                        .message(e.getMessage())
-                        .build());
+                .body(ErrorResponse.of(e.getErrorCode(), e.getMessage()));
     }
-
-    // 상태 부적절 예외
+    
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
+        String message = ex.getBindingResult().getAllErrors().get(0).getDefaultMessage();
+        // 유효성 검사 실패는 공통 에러 코드로 매핑
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of(GameErrorCode.INVALID_ARGUMENT, message));
+    }
+    
+    // 2. 표준 예외들을 GameErrorCode에 매핑하여 일관성 유지
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ErrorResponse> handleIllegalState(IllegalStateException e) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ErrorResponse.builder()
-                        .code("INVALID_STATE")
-                        .message(e.getMessage())
-                        .build());
+        return createErrorResponse(GameErrorCode.INVALID_STATE, e.getMessage());
     }
 
-    // 유효하지 않은 인자값
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException e) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ErrorResponse.builder()
-                        .code("INVALID_ARGUMENT")
-                        .message(e.getMessage())
-                        .build());
+        return createErrorResponse(GameErrorCode.INVALID_ARGUMENT, e.getMessage());
     }
 
-    // DTO 검증 에러
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorResponse> handleValidationExceptions(MethodArgumentNotValidException ex) {
-        String message = ex.getBindingResult().getAllErrors().get(0).getDefaultMessage();
-        return ResponseEntity.badRequest().body(new ErrorResponse("INVALID_INPUT", message));
+
+    // 공통 응답 생성 헬퍼
+    private ResponseEntity<ErrorResponse> createErrorResponse(GameErrorCode errorCode, String message) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ErrorResponse.builder()
+                        .code(errorCode.getCode())
+                        .message(message != null ? message : errorCode.getDefaultMessage())
+                        .build());
     }
 }

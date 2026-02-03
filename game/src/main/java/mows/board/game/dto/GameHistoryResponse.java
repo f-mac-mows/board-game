@@ -12,16 +12,19 @@ import mows.board.game.type.GameType;
 @Builder
 public class GameHistoryResponse {
     private String id;
+    private Long gameId;
     private GameType gameType;
     private String result;
     private Map<String, Object> detail;
     private LocalDateTime createdAt;
+    private boolean isRewarded;
 
     public static GameHistoryResponse from(GameHistory history) {
         return GameHistoryResponse.builder()
                     .gameType(history.getGameType())
                     .detail(history.getGameDetail())
                     .createdAt(history.getCreatedAt())
+                    .isRewarded(history.isRewarded())
                     .build();
     }
 }

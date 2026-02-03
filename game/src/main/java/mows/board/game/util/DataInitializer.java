@@ -12,6 +12,8 @@ import mows.board.game.entity.Quest;
 import mows.board.game.entity.Reward;
 import mows.board.game.entity.Title;
 import mows.board.game.repository.AchievementRepository;
+import mows.board.game.repository.GameHistoryRepository;
+import mows.board.game.repository.GameLogRepository;
 import mows.board.game.repository.QuestRepository;
 import mows.board.game.repository.TitleRepository;
 import mows.board.game.type.AchievementCategory;
@@ -29,9 +31,18 @@ public class DataInitializer implements CommandLineRunner {
     private final TitleRepository titleRepository;
     private final QuestRepository questRepository;
 
+    private final GameLogRepository gameLogRepository;
+    private final GameHistoryRepository gameHistoryRepository;
+
     @Override
     @Transactional
     public void run(String... args) {
+
+        // 몽고DB 데이터 초기화
+        gameLogRepository.deleteAll();
+        gameHistoryRepository.deleteAll();
+        System.out.println("✅ MongoDB: GameLogs & GameHistories cleared.");
+
         // 1. 초기 칭호 데이터
         if (titleRepository.count() == 0) {
             List<Title> titles = List.of(

@@ -1,0 +1,27 @@
+package mows.board.game.controller;
+
+import java.util.List;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import lombok.RequiredArgsConstructor;
+import mows.board.game.dto.GameLogResponse;
+import mows.board.game.service.GameLogService;
+import mows.board.game.type.GameType;
+
+@RestController
+@RequestMapping("/api/v1/logs")
+@RequiredArgsConstructor
+public class GameLogController {
+
+    private final GameLogService gameLogService;
+
+    @GetMapping("/{gameType}/{gameId}")
+    public ResponseEntity<List<GameLogResponse>> getGameLogs(@PathVariable GameType gameType, @PathVariable Long gameId) {
+        return ResponseEntity.ok(gameLogService.getGameLogs(gameType, gameId));
+    }
+}
