@@ -60,7 +60,7 @@ public class AuthController {
         
         // 새 쿠키 생성 및 헤더 추가
         ResponseCookie newCookie = ResponseCookie.from("accessToken", newAccessToken)
-                .domain("walrung.ddns.net")
+                .domain("walrung.com")
                 .path("/")
                 .httpOnly(true)
                 .secure(true)
@@ -153,7 +153,7 @@ public class AuthController {
 
     private ResponseCookie createAuthCookie(String name, String value, long maxAge) {
         return ResponseCookie.from(name, value)
-                .domain("walrung.ddns.net")
+                .domain("walrung.com")
                 .path("/")
                 .httpOnly(true)
                 .secure(true)

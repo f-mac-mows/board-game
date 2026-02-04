@@ -43,10 +43,10 @@ spring:
     secret: ${JWT_SECRET}
 
   mail:
-    host: smtp.gmail.com
+    host: email-smtp.ap-northeast-2.amazonaws.com
     port: 587
-    username: ${MAIL_USERNAME}
-    password: ${MAIL_PASSWORD}
+    username: ${AWS_SMTP_USERNAME}
+    password: ${AWS_SMTP_PASSWORD}
     properties:
       mail.smtp.auth: true
       mail.smtp.starttls.enable: true
@@ -58,7 +58,7 @@ spring:
           google:
             client-id: ${CLIENT_ID}
             client-secret: ${CLIENT_SECRET}
-            redirect-uri: "https://walrung.ddns.net/login/oauth2/code/google"
+            redirect-uri: "https://walrung.com/login/oauth2/code/google"
             scope:
               - email
               - profile

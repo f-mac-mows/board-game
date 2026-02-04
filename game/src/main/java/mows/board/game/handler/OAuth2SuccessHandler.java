@@ -52,9 +52,9 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         // URL은 토큰 없이 리다이렉트
         String targetUrl;
         if (user.isProfileCompleted()) {
-            targetUrl = "https://walrung.ddns.net/";
+            targetUrl = "https://walrung.com/";
         } else {
-            targetUrl = "https://walrung.ddns.net/set-nickname";
+            targetUrl = "https://walrung.com/set-nickname";
         }
 
         getRedirectStrategy().sendRedirect(request, response, targetUrl);
@@ -62,7 +62,7 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
 
     private ResponseCookie createCookie(String name, String value, long maxAge) {
         return ResponseCookie.from(name, value)
-                .domain("walrung.ddns.net")
+                .domain("walrung.com")
                 .path("/")
                 .httpOnly(true)
                 .secure(true)
