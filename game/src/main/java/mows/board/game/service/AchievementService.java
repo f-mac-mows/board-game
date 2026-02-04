@@ -13,13 +13,10 @@ import mows.board.game.dto.AchievementDto;
 import mows.board.game.entity.Achievement;
 import mows.board.game.entity.Reward;
 import mows.board.game.entity.User;
-import mows.board.game.entity.UserAccountStat;
 import mows.board.game.entity.UserAchievement;
-import mows.board.game.entity.UserAsset;
+import mows.board.game.listener.RewardProvider;
 import mows.board.game.repository.AchievementRepository;
-import mows.board.game.repository.UserAccountStatRepository;
 import mows.board.game.repository.UserAchievementRepository;
-import mows.board.game.repository.UserAssetRepository;
 import mows.board.game.repository.UserRepository;
 import mows.board.game.type.AchievementCode;
 
@@ -31,9 +28,7 @@ public class AchievementService {
     private final AchievementRepository achievementRepository;
     private final UserAchievementRepository userAchievementRepository;
     private final UserRepository userRepository;
-    private final UserAssetRepository userAssetRepository;
-    private final UserAccountStatRepository userAccountStatRepository;
-    private final TitleService titleService;
+    private final RewardProvider rewardProvider;
 
     /**
      * 유저의 모든 업적 상태 조회
@@ -84,33 +79,10 @@ public class AchievementService {
         // 유저 엔티티에 보상 반영
         User user = ua.getUser();
         Reward reward = ua.getAchievement().getReward();
-        applyRewardToUser(user, reward);
+
+        rewardProvider.apply(user, reward);
 
         return new AchievementDto.RewardResponse(reward.getType(), reward.getValue(), reward.getLabel());
-    }
-
-    private void applyRewardToUser(User user, Reward reward) {
-        switch (reward.getType()) {
-            case GOLD -> {
-                UserAsset asset = userAssetRepository.findByUser(user)
-                        .orElseThrow(() -> new EntityNotFoundException("자산 정보를 찾을 수 없습니다."));
-                asset.addGold(Integer.parseInt(reward.getValue()));
-            }
-            case POINT -> {
-                UserAsset asset = userAssetRepository.findByUser(user)
-                        .orElseThrow(() -> new EntityNotFoundException("자산 정보를 찾을 수 없습니다."));
-                asset.addPoint(Integer.parseInt(reward.getValue()));
-            }
-            case EXP -> {
-                UserAccountStat accountStat = userAccountStatRepository.findByUser(user)
-                        .orElseThrow(() -> new EntityNotFoundException("계정 스탯을 찾을 수 없습니다."));
-                accountStat.addExp(Integer.parseInt(reward.getValue()));
-            }
-            case TITLE -> {
-                // 유저 엔티티에 칭호 추가 로직 (List<String> titles 등)
-                titleService.grantTitle(user, reward.getValue());
-            }
-        }
     }
 
     /**

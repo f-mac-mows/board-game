@@ -1,5 +1,8 @@
 package mows.board.game.entity;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -26,6 +29,7 @@ public class UserAccountStat {
 
     private Integer level;
     private Long exp;
+    private Long requiredExp;
     private Integer totalGamesPlayed;
 
     @Builder
@@ -33,24 +37,53 @@ public class UserAccountStat {
         this.user = user;
         this.level = 1;
         this.exp = 0L;
+        this.requiredExp = 100L;
         this.totalGamesPlayed = 0;
     }
 
-    // 경험치 추가 및 레벨업 로직
-    public void addExp(int amount) {
+    /**
+     * 단순 경험치 추가 (보상 시스템 등에서 호출)
+     */
+    public List<Reward> addExp(Long amount, List<LevelMaster> levelTable) {
         this.exp += amount;
-        // 간단한 레벨업 알고리즘 (예: 다음 레벨 필요 경험치 = level * 1000)
-        while (this.exp >= getRequiredExp()) {
-            this.exp -= getRequiredExp();
-            this.level++;
+        return checkLevelUp(levelTable);
+    }
+
+    public List<Reward> updateMatchResult(String result, GameMaster master, List<LevelMaster> levelTable) {
+        switch (result) {
+            case "WIN" -> this.exp += master.getWinExp();
+            case "LOSS" -> this.exp += master.getLossExp();
+            case "DRAW" -> this.exp += master.getDrawExp();
         }
-    }
-
-    public Long getRequiredExp() {
-        return this.level * 1000L;
-    }
-
-    public void incrementGamesPlayed() {
         this.totalGamesPlayed++;
+        return checkLevelUp(levelTable);
+    }
+
+    private List<Reward> checkLevelUp(List<LevelMaster> levelTable) {
+        List<Reward> earnedRewards = new ArrayList<>();
+        
+        while (true) {
+            final int currentLevel = this.level;
+            LevelMaster levelInfo = levelTable.stream()
+                .filter(m -> m.getLevel() == currentLevel)
+                .findFirst()
+                .orElse(null);
+
+            // 현재 레벨 정보를 바탕으로 requiredExp 갱신
+            if (levelInfo != null) {
+                this.requiredExp = levelInfo.getRequiredExp();
+            }
+
+            if (levelInfo != null && this.exp >= levelInfo.getRequiredExp()) {
+                this.exp -= levelInfo.getRequiredExp();
+                this.level++;
+                if (levelInfo.getReward() != null) {
+                    earnedRewards.add(levelInfo.getReward());
+                }
+            } else {
+                break;
+            }
+        }
+        return earnedRewards;
     }
 }

@@ -8,17 +8,22 @@ import org.springframework.stereotype.Component;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import mows.board.game.entity.Achievement;
+import mows.board.game.entity.GameMaster;
+import mows.board.game.entity.LevelMaster;
 import mows.board.game.entity.Quest;
 import mows.board.game.entity.Reward;
 import mows.board.game.entity.Title;
 import mows.board.game.repository.AchievementRepository;
-import mows.board.game.repository.GameHistoryRepository;
-import mows.board.game.repository.GameLogRepository;
+// import mows.board.game.repository.GameHistoryRepository;
+// import mows.board.game.repository.GameLogRepository;
+import mows.board.game.repository.GameMasterRepository;
+import mows.board.game.repository.LevelMasterRepository;
 import mows.board.game.repository.QuestRepository;
 import mows.board.game.repository.TitleRepository;
 import mows.board.game.type.AchievementCategory;
 import mows.board.game.type.AchievementCode;
 import mows.board.game.type.GameType;
+import mows.board.game.type.LevelType;
 import mows.board.game.type.RewardType;
 import mows.board.game.type.TaskType;
 import mows.board.game.type.TitleCode;
@@ -31,17 +36,20 @@ public class DataInitializer implements CommandLineRunner {
     private final TitleRepository titleRepository;
     private final QuestRepository questRepository;
 
-    private final GameLogRepository gameLogRepository;
-    private final GameHistoryRepository gameHistoryRepository;
+    // private final GameLogRepository gameLogRepository;
+    // private final GameHistoryRepository gameHistoryRepository;
+
+    private final GameMasterRepository gameMasterRepository;
+    private final LevelMasterRepository levelMasterRepository;
 
     @Override
     @Transactional
     public void run(String... args) {
 
-        // 몽고DB 데이터 초기화
-        gameLogRepository.deleteAll();
-        gameHistoryRepository.deleteAll();
-        System.out.println("✅ MongoDB: GameLogs & GameHistories cleared.");
+        // // 몽고DB 데이터 초기화
+        // gameLogRepository.deleteAll();
+        // gameHistoryRepository.deleteAll();
+        // System.out.println("✅ MongoDB: GameLogs & GameHistories cleared.");
 
         // 1. 초기 칭호 데이터
         if (titleRepository.count() == 0) {
@@ -113,6 +121,43 @@ public class DataInitializer implements CommandLineRunner {
                     .build()
             );
             questRepository.saveAll(quests);
+        }
+
+        // 3. 게임 마스터 데이터 초기화 (야추 보상 설정)
+        if (gameMasterRepository.count() == 0) {
+            gameMasterRepository.save(GameMaster.builder()
+                .gameType(GameType.YACHT)
+                .winExp(100L)
+                .lossExp(20L)
+                .drawExp(50L)
+                .winMmr(25)
+                .lossMmr(15)
+                .winReward(new Reward(RewardType.GOLD, "50", "50 Gold"))
+                .lossReward(new Reward(RewardType.GOLD, "10", "10 Gold"))
+                .drawReward(new Reward(RewardType.GOLD, "25", "25 Gold"))
+                .build());
+            System.out.println("✅ GameMaster: YACHT settings initialized.");
+        }
+
+        // 4. 레벨 마스터 데이터 초기화 (계정 및 게임 레벨)
+        if (levelMasterRepository.count() == 0) {
+            List<LevelMaster> levels = List.of(
+                // 계정 레벨 (ACCOUNT)
+                LevelMaster.builder().levelType(LevelType.ACCOUNT).level(1).requiredExp(100L)
+                    .reward(new Reward(RewardType.GOLD, "100", "Lv.1 달성 보상")).build(),
+                LevelMaster.builder().levelType(LevelType.ACCOUNT).level(2).requiredExp(250L)
+                    .reward(new Reward(RewardType.GOLD, "200", "Lv.2 달성 보상")).build(),
+                LevelMaster.builder().levelType(LevelType.ACCOUNT).level(3).requiredExp(500L)
+                    .reward(new Reward(RewardType.TITLE, TitleCode.START_DASH.name(), "칭호: 입문자")).build(),
+
+                // 게임별 레벨 (GAME - YACHT)
+                LevelMaster.builder().levelType(LevelType.GAME).gameType(GameType.YACHT).level(1).requiredExp(50L)
+                    .reward(new Reward(RewardType.POINT, "10", "야추 하수 보상")).build(),
+                LevelMaster.builder().levelType(LevelType.GAME).gameType(GameType.YACHT).level(2).requiredExp(150L)
+                    .reward(new Reward(RewardType.POINT, "30", "야추 중수 보상")).build()
+            );
+            levelMasterRepository.saveAll(levels);
+            System.out.println("✅ LevelMaster: Level tables initialized.");
         }
     }
 }

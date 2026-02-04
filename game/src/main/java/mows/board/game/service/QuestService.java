@@ -12,12 +12,9 @@ import mows.board.game.dto.QuestDto;
 import mows.board.game.entity.Quest;
 import mows.board.game.entity.Reward;
 import mows.board.game.entity.User;
-import mows.board.game.entity.UserAccountStat;
-import mows.board.game.entity.UserAsset;
 import mows.board.game.entity.UserQuest;
+import mows.board.game.listener.RewardProvider;
 import mows.board.game.repository.QuestRepository;
-import mows.board.game.repository.UserAccountStatRepository;
-import mows.board.game.repository.UserAssetRepository;
 import mows.board.game.repository.UserQuestRepository;
 import mows.board.game.repository.UserRepository;
 import mows.board.game.type.GameType;
@@ -30,9 +27,7 @@ public class QuestService {
     private final QuestRepository questRepository;
     private final UserQuestRepository userQuestRepository;
     private final UserRepository userRepository;
-    private final UserAssetRepository userAssetRepository;
-    private final UserAccountStatRepository userAccountStatRepository;
-    private final TitleService titleService;
+    private final RewardProvider rewardProvider;
 
     /**
      * 오늘의 데일리 퀘스트 목록 가져오기 (없으면 새로 할당)
@@ -100,7 +95,7 @@ public class QuestService {
 
         User user = uq.getUser();
         Reward reward = uq.getQuest().getReward();
-        applyRewardToUser(user, reward);
+        rewardProvider.apply(user, reward);
 
         return new QuestDto.RewardInfo(
             uq.getQuest().getReward().getType(),
@@ -123,29 +118,5 @@ public class QuestService {
                 .gameType(q.getGameType() != null ? q.getGameType().name() : null)
                 .reward(new QuestDto.RewardInfo(q.getReward().getType(), q.getReward().getValue(), q.getReward().getLabel()))
                 .build();
-    }
-
-    private void applyRewardToUser(User user, Reward reward) {
-        switch (reward.getType()) {
-            case GOLD -> {
-                UserAsset asset = userAssetRepository.findByUser(user)
-                        .orElseThrow(() -> new EntityNotFoundException("자산 정보를 찾을 수 없습니다."));
-                asset.addGold(Integer.parseInt(reward.getValue()));
-            }
-            case POINT -> {
-                UserAsset asset = userAssetRepository.findByUser(user)
-                        .orElseThrow(() -> new EntityNotFoundException("자산 정보를 찾을 수 없습니다."));
-                asset.addPoint(Integer.parseInt(reward.getValue()));
-            }
-            case EXP -> {
-                UserAccountStat accountStat = userAccountStatRepository.findByUser(user)
-                        .orElseThrow(() -> new EntityNotFoundException("계정 스탯을 찾을 수 없습니다."));
-                accountStat.addExp(Integer.parseInt(reward.getValue()));
-            }
-            case TITLE -> {
-                // 유저 엔티티에 칭호 추가 로직 (List<String> titles 등)
-                titleService.grantTitle(user, reward.getValue());
-            }
-        }
     }
 }

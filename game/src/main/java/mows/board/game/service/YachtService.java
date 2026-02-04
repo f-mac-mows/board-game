@@ -23,8 +23,6 @@ import mows.board.game.dto.YachtEvent;
 import mows.board.game.dto.YachtResultResponse;
 import mows.board.game.entity.GameRoom;
 import mows.board.game.entity.User;
-import mows.board.game.entity.UserAsset;
-import mows.board.game.entity.UserStat;
 import mows.board.game.entity.YachtGame;
 import mows.board.game.entity.YachtGameLog;
 import mows.board.game.entity.YachtScoreCard;
@@ -32,16 +30,12 @@ import mows.board.game.exception.GameException;
 import mows.board.game.repository.UserRepository;
 import mows.board.game.repository.GameLogRepository;
 import mows.board.game.repository.GameRoomRepository;
-import mows.board.game.repository.UserAssetRepository;
-import mows.board.game.repository.UserStatRepository;
 import mows.board.game.repository.YachtGameRepository;
 import mows.board.game.repository.YachtScoreCardRepository;
-import mows.board.game.type.AchievementCode;
 import mows.board.game.type.GameErrorCode;
 import mows.board.game.type.GameStatus;
 import mows.board.game.type.GameType;
 import mows.board.game.type.LogAction;
-import mows.board.game.type.TaskType;
 import mows.board.game.type.YachtCategory;
 import mows.board.game.util.YachtCalculator;
 
@@ -52,13 +46,10 @@ public class YachtService {
     private final YachtScoreCardRepository scoreCardRepository;
     private final GameLogRepository logRepository;
     private final UserRepository userRepository;
-    private final UserStatRepository userStatRepository;
-    private final UserAssetRepository userAssetRepository;
+    private final GameService gameService;
     private final RedisTemplate<String, Object> redisTemplate;
     private final SimpMessagingTemplate messagingTemplate;
     private final GameRoomRepository gameRoomRepository;
-    private final AchievementService achievementService;
-    private final QuestService questService;
     private final GameHistoryService gameHistoryService;
 
     private static final String GAME_STATUS_KEY = "yacht:status:";
@@ -235,47 +226,33 @@ public class YachtService {
         YachtScoreCard p1 = cards.get(0);
         YachtScoreCard p2 = cards.get(1);
         
-        String winner = "DRAW";
-        if (p1.getTotalScore() > p2.getTotalScore()) winner = p1.getNickname();
-        else if (p2.getTotalScore() > p1.getTotalScore()) winner = p2.getNickname();
+        String winnerNickname = "DRAW";
+        if (p1.getTotalScore() > p2.getTotalScore()) winnerNickname = p1.getNickname();
+        else if (p2.getTotalScore() > p1.getTotalScore()) winnerNickname = p2.getNickname();
     
         game.setStatus(GameStatus.FINISHED);
-        game.setWinnerNickname(winner);
+        game.setWinnerNickname(winnerNickname);
 
-        // MongoDB 전적 기록
-        List<Long> playerIds = cards.stream()
-            .map(card -> userRepository.findByNickname(card.getNickname()).map(User::getId).orElse(null))
-            .filter(Objects::nonNull)
+        // 2. 참여자 User 엔티티 리스트 준비
+        List<User> participants = cards.stream()
+            .map(card -> userRepository.findByNickname(card.getNickname()).orElseThrow())
             .toList();
-            
-        Long winnerId = userRepository.findByNickname(winner).map(User::getId).orElse(null);
-        
+
+        User winner = winnerNickname.equals("DRAW") ? null : 
+                userRepository.findByNickname(winnerNickname).orElse(null);
+
+        // [핵심] 3. 공통 게임 엔진 호출 
+        // (여기서 MMR, EXP, 레벨업 보상, 자산 지급, 퀘스트/업적 이벤트 발행이 모두 처리됩니다!)
+        gameService.processCommonGameEnd(GameType.YACHT, participants, winner);
+
+        // 4. MongoDB 전적 기록 (상세 점수 포함)
         gameHistoryService.recordGame(
             game.getId(),
             GameType.YACHT,
-            playerIds, 
-            winnerId, 
+            participants.stream().map(User::getId).toList(), 
+            winner != null ? winner.getId() : null, 
             Map.of("p1Score", p1.getTotalScore(), "p2Score", p2.getTotalScore())
         );
-
-        // 퀘스트 및 업적 업데이트 연동
-        for (YachtScoreCard card : cards) {
-            User user = userRepository.findByNickname(card.getNickname()).orElseThrow();
-            Long userId = user.getId();
-            boolean isWinner = winner.equals(card.getNickname());
-
-            // 전반적인 플레이 카운트 상승
-            questService.updateProgress(userId, TaskType.PLAY_COUNT, GameType.YACHT, 1);
-            
-            // 승리했을 경우 승리 퀘스트 상승
-            if (isWinner) {
-                questService.updateProgress(userId, TaskType.WIN_COUNT, GameType.YACHT, 1);
-                achievementService.updateProgress(userId, AchievementCode.WIN_10_GAMES, 1);
-            }
-            
-            // 유저 기본 전적/자산 업데이트
-            updatePlayerResult(card.getNickname(), winner);
-        }
 
         // 방 및 유저 세션 초기화
         GameRoom room = game.getGameRoom();
@@ -301,7 +278,7 @@ public class YachtService {
         }
 
         logRepository.save(YachtGameLog.builder().gameId(game.getId()).gameType(GameType.YACHT).action(LogAction.GAME_END)
-                .nickname(winner).diceValues(List.of(p1.getTotalScore(), p2.getTotalScore()))
+                .nickname(winnerNickname).diceValues(List.of(p1.getTotalScore(), p2.getTotalScore()))
                 .timestamp(LocalDateTime.now()).build());
 
         redisTemplate.delete(GAME_STATUS_KEY + game.getId());
@@ -399,34 +376,6 @@ public class YachtService {
                 .build();
     }
     
-    // === helper Mothods ===
-    private void updatePlayerResult(String nickname, String winnerNickname) {
-        User user = userRepository.findByNickname(nickname).orElseThrow();
-        UserStat stat = userStatRepository.findByUserAndGameType(user, GameType.YACHT)
-                .orElseGet(() -> userStatRepository.save(UserStat.builder().user(user).gameType(GameType.YACHT).build()));
-        UserAsset asset = userAssetRepository.findByUser(user)
-                .orElseGet(() -> userAssetRepository.save(UserAsset.builder().user(user).gold(0L).point(0L).build()));
-
-        if (winnerNickname.equals("DRAW")) {
-            stat.addDraw();;
-            asset.setPoint(asset.getPoint() + 25);
-            asset.setGold(asset.getGold() + 15);
-        } else if (winnerNickname.equals(nickname)) {
-            stat.addWin();
-            asset.setPoint(asset.getPoint() + 40);
-            asset.setGold(asset.getGold() + 20);
-        } else {
-            stat.addLoss();
-            asset.setPoint(asset.getPoint() + 10);
-            asset.setGold(asset.getGold() + 10);
-        }
-        
-        // 레벨업 체크 (예: 레벨당 1000 exp)
-        if (stat.getExp() >= stat.getLevel() * 1000) {
-            stat.setLevel(stat.getLevel() + 1);
-        }
-    }
-
     private int calculateScore(int[] dice, YachtCategory category) {
         return switch (category) {
             case ONES -> YachtCalculator.calculateSubTotal(dice, 1);

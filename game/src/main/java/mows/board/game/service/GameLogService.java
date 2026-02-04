@@ -29,10 +29,10 @@ public class GameLogService {
         
         List<BaseGameLog> entities;
         if (lastId == null || lastId.isEmpty()) {
-            // 처음 조회 시 가장 과거순 로그 20개
+            // 처음 조회 로그 20개
             entities = logRepository.findByGameTypeAndGameIdOrderByIdAsc(gameType, gameId, pageable);
         } else {
-            // lastId보다 과거인 20개
+            // lastId보다 미래인 20개
             entities = logRepository.findByGameTypeAndGameIdAndIdGreaterThanOrderByIdAsc(gameType, gameId, lastId, pageable);
         }
 

@@ -10,6 +10,7 @@ public class StatDto {
     private GameType gameType;
     private Integer level;
     private Long exp;
+    private Long requiredExp;
     private Integer mmr;
     private Integer wins;
     private Integer draws;
@@ -22,6 +23,7 @@ public class StatDto {
             .level(stat.getLevel())
             .mmr(stat.getMmr())
             .exp(stat.getExp())
+            .requiredExp(stat.getRequiredExp())
             .wins(stat.getWins())
             .draws(stat.getDraws())
             .losses(stat.getLosses())
