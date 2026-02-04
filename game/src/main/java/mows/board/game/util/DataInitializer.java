@@ -189,7 +189,7 @@ public class DataInitializer implements CommandLineRunner {
                 stat.getMmr(),
                 stat.getLevel(),
                 null, // accountLevel (이미 위에서 함)
-                null  // totalPlayed (이미 위에서 함)
+                null  // totalPlayed (없음)
             );
         });
 

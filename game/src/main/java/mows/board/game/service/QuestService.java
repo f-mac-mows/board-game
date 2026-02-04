@@ -1,6 +1,7 @@
 package mows.board.game.service;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
@@ -29,20 +30,23 @@ public class QuestService {
     private final UserRepository userRepository;
     private final RewardProvider rewardProvider;
 
+    private final ZoneId KST_ZONE = ZoneId.of("Asia/Seoul");
+
     /**
      * 오늘의 데일리 퀘스트 목록 가져오기 (없으면 새로 할당)
      */
     @Transactional
     public List<QuestDto.Response> getDailyQuests(Long userId) {
-        LocalDate today = LocalDate.now();
+        // ✅ 서버 OS 시간과 무관하게 한국 날짜 기준
+        LocalDate today = LocalDate.now(KST_ZONE); 
         List<UserQuest> userQuests = userQuestRepository.findAllByUserIdAndAssignedDate(userId, today);
-
-        // 오늘 할당된 퀘스트가 없다면 3개 랜덤 할당
+        
+        // 오늘 할당된 퀘스트가 없다면 5개 랜덤 할당
         if (userQuests.isEmpty()) {
             User user = userRepository.findById(userId)
                     .orElseThrow(() -> new EntityNotFoundException("유저가 없습니다."));
             
-            List<Quest> masterQuests = questRepository.findRandomQuests(3);
+            List<Quest> masterQuests = questRepository.findRandomQuests(5);
             
             userQuests = masterQuests.stream()
                 .map(mq -> UserQuest.builder()
@@ -65,7 +69,7 @@ public class QuestService {
      */
     @Transactional
     public void updateProgress(Long userId, TaskType taskType, GameType gameType, int amount) {
-        List<UserQuest> todayQuests = userQuestRepository.findAllByUserIdAndAssignedDate(userId, LocalDate.now());
+        List<UserQuest> todayQuests = userQuestRepository.findAllByUserIdAndAssignedDate(userId, LocalDate.now(KST_ZONE));
 
         System.out.println("🔍 찾은 퀘스트 개수: " + todayQuests.size());
 
