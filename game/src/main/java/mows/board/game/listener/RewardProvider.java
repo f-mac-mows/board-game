@@ -19,7 +19,7 @@ public class RewardProvider {
     private final UserAccountStatRepository accountStatRepository;
     private final TitleService titleService;
     private final MasterDataService masterDataService;
-    
+
     @Transactional
     public void apply(User user, Reward reward) {
         if (reward == null || reward.getType() == null) return;

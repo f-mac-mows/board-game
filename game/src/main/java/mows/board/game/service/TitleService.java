@@ -27,6 +27,7 @@ public class TitleService {
                 .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 칭호 코드:" + titleCode));
 
         if (!userTitleRepository.existsByUserAndTitle(user, title)) {
+            System.out.println("칭호 추가: " + titleCode);
             userTitleRepository.save(new UserTitle(user, title));
         }
     }

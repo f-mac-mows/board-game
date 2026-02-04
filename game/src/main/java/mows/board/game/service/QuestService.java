@@ -67,6 +67,8 @@ public class QuestService {
     public void updateProgress(Long userId, TaskType taskType, GameType gameType, int amount) {
         List<UserQuest> todayQuests = userQuestRepository.findAllByUserIdAndAssignedDate(userId, LocalDate.now());
 
+        System.out.println("🔍 찾은 퀘스트 개수: " + todayQuests.size());
+
         for (UserQuest uq : todayQuests) {
             Quest master = uq.getQuest();
             
@@ -75,6 +77,7 @@ public class QuestService {
             boolean isSameGame = master.getGameType() == null || master.getGameType() == gameType;
 
             if (isSameTask && isSameGame && !uq.isCompleted()) {
+                System.out.println("🎯 매칭된 퀘스트 발견: " + master.getTitle());
                 uq.incrementProgress(amount);
             }
         }

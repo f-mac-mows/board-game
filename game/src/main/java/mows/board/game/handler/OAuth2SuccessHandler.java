@@ -5,6 +5,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
@@ -16,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import mows.board.game.config.JwtTokenProvider;
 import mows.board.game.entity.User;
 import mows.board.game.repository.UserRepository;
+import mows.board.game.service.QuestService;
 
 @Component
 @RequiredArgsConstructor
@@ -23,8 +25,10 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
     private final JwtTokenProvider jwtTokenProvider;
     private final UserRepository userRepository;
     private final RedisTemplate<String, Object> redisTemplate;
+    private final QuestService questService;
 
     @Override
+    @Transactional
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
                                         Authentication authentication) throws IOException {
         OAuth2User oAuth2User = (OAuth2User) authentication.getPrincipal();
@@ -32,6 +36,14 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
 
         User user = userRepository.findByEmail(email).orElseThrow();
         
+        questService.getDailyQuests(user.getId());
+
+        if (user.isFirstLoginToday()) {
+            System.out.println("✅ 오늘 첫 로그인 확인: 퀘스트 업데이트 시도");
+            questService.updateProgress(user.getId(), mows.board.game.type.TaskType.CONNECT, null, 1);
+        }
+        user.markLogin(); // lastLoginAt 갱신
+
         String accessToken = jwtTokenProvider.createToken(email);
         String refreshToken = jwtTokenProvider.createRefreshToken(email);
         

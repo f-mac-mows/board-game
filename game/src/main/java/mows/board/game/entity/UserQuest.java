@@ -40,7 +40,10 @@ public class UserQuest {
 
     public void incrementProgress(int amount) {
         if (this.isCompleted) return;
+        if (this.currentValue == null) this.currentValue = 0;
+
         this.currentValue += amount;
+        
         if (this.currentValue >= quest.getTargetValue()) {
             this.isCompleted = true;
         }

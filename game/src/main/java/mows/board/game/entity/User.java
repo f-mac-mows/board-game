@@ -55,6 +55,25 @@ public class User {
     @UpdateTimestamp
     private LocalDateTime updatedAt;
 
+    private LocalDateTime lastLoginAt;
+
+    /**
+     * 오늘 처음 로그인했는지 확인하는 비즈니스 로직
+     */
+    public boolean isFirstLoginToday() {
+        if (lastLoginAt == null) return true;
+        
+        // 마지막 로그인 날짜와 오늘 날짜가 다른지 비교
+        return !lastLoginAt.toLocalDate().equals(java.time.LocalDate.now());
+    }
+
+    /**
+     * 로그인 시간 업데이트
+     */
+    public void markLogin() {
+        this.lastLoginAt = LocalDateTime.now();
+    }
+
     public void updateNickname(String nickname) {
         this.nickname = nickname;
         this.isProfileCompleted = true;

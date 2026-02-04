@@ -24,6 +24,8 @@ import mows.board.game.repository.UserTitleRepository;
 import mows.board.game.type.GameErrorCode;
 import mows.board.game.type.GameType;
 import mows.board.game.type.OAuthProvider;
+import mows.board.game.type.TaskType;
+import mows.board.game.type.TitleCode;
 
 @Service
 @RequiredArgsConstructor
@@ -38,6 +40,8 @@ public class UserService {
     private final UserTitleRepository userTitleRepository;
     private final TitleService titleService;
 
+    private final QuestService questService;
+    
     private final EmailBlacklistRepository blacklistRepository;
 
     private static final String USER_ROOM_KEY = "user_at_room:";
@@ -75,7 +79,7 @@ public class UserService {
 
         initializeUserResources(user);
 
-        titleService.grantTitle(user, "START_DASH");
+        titleService.grantTitle(user, TitleCode.START_DASH.name());
     }
 
     @Transactional
@@ -106,6 +110,7 @@ public class UserService {
         }
     }
 
+    @Transactional
     public User login(String email, String password) {
         if (blacklistRepository.existsByEmail(email)) {
             throw new GameException(GameErrorCode.BLACKLISTED_EMAIL, "사용할 수 없는 이메일입니다.");
@@ -118,6 +123,12 @@ public class UserService {
         if (!passwordEncoder.matches(password, user.getPassword())) {
             throw new IllegalArgumentException("비밀번호가 일치하지 않습니다.");
         }
+
+        if (user.isFirstLoginToday()) {
+            questService.updateProgress(user.getId(), TaskType.CONNECT, null, 1);
+        }
+        
+        user.markLogin();
 
         // 3. 유저 반환
         return user;
