@@ -22,6 +22,11 @@ public interface UserTitleRepository extends JpaRepository<UserTitle, Long> {
        "WHERE ut.user.id = :userId AND t.code = :titleCode")
     Optional<UserTitle> findByUserIdAndTitleCode(Long userId, String titleCode);
 
+    // N+1 문제를 방지하기 위해 fetch join을 사용합니다.
+    @Query("SELECT ut FROM UserTitle ut JOIN FETCH ut.user JOIN FETCH ut.title " +
+           "WHERE ut.user.nickname IN :nicknames AND ut.isEquipped = true")
+    List<UserTitle> findByUserNicknameInAndIsEquippedTrue(List<String> nicknames);
+
     List<UserTitle> findAllByUserIdAndIsEquippedTrue(Long userId);
     
     boolean existsByUserAndTitle(User user, Title title);

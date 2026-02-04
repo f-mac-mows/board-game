@@ -20,6 +20,9 @@ import mows.board.game.repository.GameMasterRepository;
 import mows.board.game.repository.LevelMasterRepository;
 import mows.board.game.repository.QuestRepository;
 import mows.board.game.repository.TitleRepository;
+import mows.board.game.repository.UserAccountStatRepository;
+import mows.board.game.repository.UserStatRepository;
+import mows.board.game.service.RankingService;
 import mows.board.game.type.AchievementCategory;
 import mows.board.game.type.AchievementCode;
 import mows.board.game.type.GameType;
@@ -41,6 +44,10 @@ public class DataInitializer implements CommandLineRunner {
 
     private final GameMasterRepository gameMasterRepository;
     private final LevelMasterRepository levelMasterRepository;
+
+    private final UserStatRepository userStatRepository;
+    private final UserAccountStatRepository accountStatRepository;
+    private final RankingService rankingService;
 
     @Override
     @Transactional
@@ -156,5 +163,36 @@ public class DataInitializer implements CommandLineRunner {
             levelMasterRepository.saveAll(levels);
             System.out.println("✅ LevelMaster: Level tables initialized.");
         }
+        syncRankingsToRedis();
+    }
+
+    private void syncRankingsToRedis() {
+        System.out.println("🔄 Syncing rankings to Redis...");
+
+        // 통합 계정 레벨 및 판수 동기화
+        accountStatRepository.findAll().forEach(stat -> {
+            rankingService.updateAllRankings(
+                stat.getUser().getNickname(),
+                null, // gameType
+                null, // mmr
+                null, // gameLevel
+                stat.getLevel(),
+                stat.getTotalGamesPlayed() // 판수 정보가 있다면 추가
+            );
+        });
+
+        // 게임별 MMR 및 레벨 동기화
+        userStatRepository.findAll().forEach(stat -> {
+            rankingService.updateAllRankings(
+                stat.getUser().getNickname(),
+                stat.getGameType(),
+                stat.getMmr(),
+                stat.getLevel(),
+                null, // accountLevel (이미 위에서 함)
+                null  // totalPlayed (이미 위에서 함)
+            );
+        });
+
+        System.out.println("✅ Redis Ranking Sync Completed.");
     }
 }
