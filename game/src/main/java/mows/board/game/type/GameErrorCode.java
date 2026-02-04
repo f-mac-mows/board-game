@@ -11,6 +11,8 @@ public enum GameErrorCode {
     INVALID_STATE("COMMON_1002", "부적절한 게임 상태입니다."),
     DATA_NOT_FOUND("COMMON_1003", "데이터를 찾을 수 없습니다."),
     
+    BLACKLISTED_EMAIL("ERR_003", "사용할 수 없는 이메일입니다."),
+
     // 요트다이스 전용 (2000번대)
     NOT_YOUR_TURN("YACHT_2001", "현재 당신의 차례가 아닙니다."),
     NO_MORE_ROLLS("YACHT_2002", "주사위를 더 이상 굴릴 수 없습니다."),

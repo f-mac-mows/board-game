@@ -42,7 +42,7 @@ public class SecurityConfig {
             // 4. 경로 허용 설정
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers("/api/auth/**", "/login/oauth2/**", "/oauth2/**", "/error").permitAll()
+                .requestMatchers("/api/auth/**", "/login/oauth2/**", "/oauth2/**", "/api/webhooks/**", "/error").permitAll()
                 .requestMatchers("/api/user/**").authenticated()
                 .anyRequest().authenticated()
             )

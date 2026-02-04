@@ -7,6 +7,10 @@ server:
       enabled: true
       force: true
 
+app:
+    ses:
+      configuration-set: "walrung-config"
+      
 spring:
   application:
     name: BoardGame
@@ -33,7 +37,7 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: create
+      ddl-auto: update
     show-sql: true
     properties:
       hibernate:
@@ -43,13 +47,14 @@ spring:
     secret: ${JWT_SECRET}
 
   mail:
-    host: email-smtp.ap-northeast-2.amazonaws.com
+    host: email-smtp.ap-southeast-2.amazonaws.com
     port: 587
     username: ${AWS_SMTP_USERNAME}
     password: ${AWS_SMTP_PASSWORD}
     properties:
       mail.smtp.auth: true
       mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
 
   security:
     oauth2:

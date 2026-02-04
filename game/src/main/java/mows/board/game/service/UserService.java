@@ -14,11 +14,14 @@ import mows.board.game.entity.UserAccountStat;
 import mows.board.game.entity.UserAsset;
 import mows.board.game.entity.UserStat;
 import mows.board.game.entity.UserTitle;
+import mows.board.game.exception.GameException;
+import mows.board.game.repository.EmailBlacklistRepository;
 import mows.board.game.repository.UserAccountStatRepository;
 import mows.board.game.repository.UserAssetRepository;
 import mows.board.game.repository.UserRepository;
 import mows.board.game.repository.UserStatRepository;
 import mows.board.game.repository.UserTitleRepository;
+import mows.board.game.type.GameErrorCode;
 import mows.board.game.type.GameType;
 import mows.board.game.type.OAuthProvider;
 
@@ -35,10 +38,16 @@ public class UserService {
     private final UserTitleRepository userTitleRepository;
     private final TitleService titleService;
 
+    private final EmailBlacklistRepository blacklistRepository;
+
     private static final String USER_ROOM_KEY = "user_at_room:";
 
     @Transactional
     public void register(String email, String password, String nickname) {
+        if (blacklistRepository.existsByEmail(email)) {
+            throw new GameException(GameErrorCode.BLACKLISTED_EMAIL, "사용할 수 없는 이메일입니다.");
+        }
+
         // 길이 검증
         if (email.length() > 50 || nickname.length() > 16 || password.length() > 20) {
             throw new IllegalArgumentException("입력 값이 허용 범위를 초과했습니다.");
@@ -98,6 +107,10 @@ public class UserService {
     }
 
     public User login(String email, String password) {
+        if (blacklistRepository.existsByEmail(email)) {
+            throw new GameException(GameErrorCode.BLACKLISTED_EMAIL, "사용할 수 없는 이메일입니다.");
+        }
+
         // 1. 이메일로 유저 찾기
         User user = userRepository.findByEmail(email).orElseThrow(() -> new IllegalArgumentException("가입되지 않은 이메일입니다."));
 

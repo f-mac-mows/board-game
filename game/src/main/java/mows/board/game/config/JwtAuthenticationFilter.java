@@ -26,6 +26,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
+        String path = request.getRequestURI();
+        if (path.startsWith("/api/webhooks/")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
         
         // 1. 헤더에서 토큰 추출 (Authorization: Bearer <token>)
         String token = resolveToken(request);
