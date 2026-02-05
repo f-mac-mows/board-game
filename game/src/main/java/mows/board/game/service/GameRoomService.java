@@ -1,8 +1,10 @@
 package mows.board.game.service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -11,7 +13,6 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.annotation.Transactional;
 
-import lombok.RequiredArgsConstructor;
 import mows.board.game.dto.CreateRoomRequest;
 import mows.board.game.dto.GameMessage;
 import mows.board.game.dto.GameRoomResponse;
@@ -20,31 +21,42 @@ import mows.board.game.dto.RoomDetailResponse;
 import mows.board.game.entity.GameRoom;
 import mows.board.game.entity.User;
 import mows.board.game.entity.UserStat;
-import mows.board.game.entity.YachtGame;
 import mows.board.game.repository.GameRoomRepository;
 import mows.board.game.repository.UserRepository;
 import mows.board.game.repository.UserStatRepository;
-import mows.board.game.repository.YachtGameRepository;
 import mows.board.game.type.GameStatus;
 import mows.board.game.type.GameType;
 
 @Service
-@RequiredArgsConstructor
 public class GameRoomService {
 
+    private final Map<GameType, GameEngine> gameEngines;
+    
     private final GameRoomRepository gameRoomRepository;
     private final RedisTemplate<String, Object> redisTemplate;
     private final SimpMessagingTemplate messagingTemplate;
     private final UserRepository userRepository;
     private final UserStatRepository userStatRepository;
 
-    private final YachtService yachtService;
-    private final YachtGameRepository yachtGameRepository;
-
     // Redis 키 접두사
     private static final String USER_ROOM_KEY = "user_at_room:";
     private static final String ROOM_MEMBERS_KEY = "room:%d:members";
     private static final String ROOM_READY_KEY = "room:%d:ready";
+
+    public GameRoomService(List<GameEngine> engines, 
+                           GameRoomRepository gameRoomRepository,
+                           RedisTemplate<String, Object> redisTemplate,
+                           SimpMessagingTemplate messagingTemplate,
+                           UserRepository userRepository,
+                           UserStatRepository userStatRepository) {
+        this.gameEngines = engines.stream()
+                .collect(Collectors.toMap(GameEngine::getSupportedGameType, engine -> engine));
+        this.gameRoomRepository = gameRoomRepository;
+        this.redisTemplate = redisTemplate;
+        this.messagingTemplate = messagingTemplate;
+        this.userRepository = userRepository;
+        this.userStatRepository = userStatRepository;
+    }
 
     // 참여 여부 확인
     private void validateUserNotInAnyRoom(String nickname) {
@@ -158,7 +170,7 @@ public class GameRoomService {
 
         room.leave(); // DB 인원수 감소
 
-        sendRoomMessage(roomId, "SYSTEM", GameMessage.MessageType.TALK, 
+        sendRoomMessage(roomId, "SYSTEM", room.getGameType(), GameMessage.MessageType.TALK, 
                             nickname + "님이 퇴장하셨습니다.", room.getCurrentPlayers());
 
         // 2. 남은 인원 확인
@@ -176,7 +188,7 @@ public class GameRoomService {
                 String newHost = remainingMembers.stream().map(String::valueOf).findFirst().get();
                 room.setHostNickname(newHost);
 
-                sendRoomMessage(roomId, "SYSTEM", GameMessage.MessageType.TALK, 
+                sendRoomMessage(roomId, "SYSTEM", room.getGameType(), GameMessage.MessageType.TALK, 
                                     newHost + "님이 새로운 방장이 되었습니다.", room.getCurrentPlayers());
             }
             broadcastRoomDetail(roomId);
@@ -215,29 +227,29 @@ public class GameRoomService {
         Set<Object> members = redisTemplate.opsForSet().members(String.format(ROOM_MEMBERS_KEY, roomId));
         List<String> participants = members.stream().map(String::valueOf).toList();
 
-        YachtGame newGame;
-        if (room.getGameType() == GameType.YACHT) {
-            newGame = yachtService.startGame(room, participants);
-        } else {
-            throw new IllegalStateException("아직 지원하지 않는 게임입니다.");
-        }
-        
+        GameEngine engine = gameEngines.get(room.getGameType());
+        if (engine == null) throw new IllegalStateException("지원하지 않는 게임 타입입니다.");
+
+        // 2. 엔진을 통해 게임 생성 및 ID 획득
+        Long gameId = engine.startGame(room, participants);
+
         for (String nickname : participants) {
             redisTemplate.opsForValue().set(USER_ROOM_KEY + nickname, roomId.toString(), 24, TimeUnit.HOURS);
         }
 
-        // 상태 변경
+        // 방 상태 업데이트
         room.start();
+        room.setCurrentGameId(gameId); // 엔티티에 저장
 
         // 모든 참가자에게 실시간 알림
-        sendRoomMessage(roomId, "SYSTEM", GameMessage.MessageType.TALK, "게임이 곧 시작됩니다!", room.getCurrentPlayers());
+        sendRoomMessage(roomId, "SYSTEM", room.getGameType(), GameMessage.MessageType.TALK, "게임이 곧 시작됩니다!", room.getCurrentPlayers());
 
         // 시작 시그널
         GameMessage startSignal = GameMessage.builder()
                 .type(GameMessage.MessageType.START)
                 .roomId(roomId)
                 .sender("SYSTEM")
-                .message(String.valueOf(newGame.getId()))
+                .message(String.valueOf(gameId))
                 .build();
         // 게임 시작 시 필요한 추가 브로드캐스트 (예: 게임 페이지 이동 신호)
         messagingTemplate.convertAndSend("/topic/room/" + roomId, startSignal);
@@ -247,7 +259,7 @@ public class GameRoomService {
         messagingTemplate.convertAndSend("/topic/room/" + message.getRoomId(), message);
     }
 
-    private void sendRoomMessage(Long roomId, String sender, GameMessage.MessageType type, String message, int currentPlayers) {
+    private void sendRoomMessage(Long roomId, String sender, GameType gameType, GameMessage.MessageType type, String message, int currentPlayers) {
         GameMessage gameMessage = GameMessage.builder()
                 .type(type)
                 .roomId(roomId)
@@ -269,9 +281,7 @@ public class GameRoomService {
         GameRoom room = gameRoomRepository.findById(roomId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 방입니다."));
 
-        Long currentGameId = yachtGameRepository.findByGameRoomIdAndStatus(roomId, GameStatus.IN_PROGRESS)
-        .map(YachtGame::getId)
-        .orElse(null);
+        Long currentGameId = room.getCurrentGameId();
 
         Set<Object> members = redisTemplate.opsForSet().members(String.format(ROOM_MEMBERS_KEY, roomId));
         String readyKey = String.format(ROOM_READY_KEY, roomId);
@@ -281,7 +291,6 @@ public class GameRoomService {
             User user = userRepository.findByNickname(memberNickname)
                     .orElseThrow(() -> new IllegalArgumentException("유저 정보를 찾을 수 없습니다."));
             
-            // 일단은 YACHT로 고정되어 있으나, 나중에 room.getGameType()으로 확장 가능
             UserStat stat = userStatRepository.findByUserAndGameType(user, room.getGameType())
                     .orElseThrow(() -> new IllegalArgumentException("유저 스텟 정보를 찾을 수 없습니다."));
             
@@ -300,6 +309,7 @@ public class GameRoomService {
                 .roomId(roomId)
                 .title(room.getTitle())
                 .status(room.getStatus())
+                .gameType(room.getGameType())
                 .currentGameId(currentGameId)
                 .players(playerInfos)
                 .build();

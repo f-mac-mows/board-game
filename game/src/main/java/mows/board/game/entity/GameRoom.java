@@ -33,6 +33,8 @@ public class GameRoom {
     @Builder.Default
     private int currentPlayers = 1;
 
+    private Long currentGameId;
+
     private LocalDateTime createdAt;
 
     @PrePersist
@@ -75,6 +77,7 @@ public class GameRoom {
 
     public void backToWaiting() {
         this.status = GameStatus.WAITING;
+        this.currentGameId = null;
     }
     
     public void delete() {

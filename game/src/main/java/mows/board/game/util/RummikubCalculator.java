@@ -1,10 +1,46 @@
 package mows.board.game.util;
 
 import mows.board.game.rummikub.RummikubTile;
+import mows.board.game.rummikub.TileColor;
+
 import java.util.*;
 
 public class RummikubCalculator {
 
+    public static List<RummikubTile> generateInitialTiles() {
+        List<RummikubTile> tiles = new ArrayList<>();
+        int idCounter = 1;
+
+        // 1. 일반 숫자 타일 생성 (4색 x 1~13 x 2세트 = 104장)
+        TileColor[] colors = {TileColor.RED, TileColor.BLUE, TileColor.YELLOW, TileColor.BLACK};
+        
+        for (int set = 0; set < 2; set++) {
+            for (TileColor color : colors) {
+                for (int num = 1; num <= 13; num++) {
+                    tiles.add(RummikubTile.builder()
+                            .id(idCounter++)
+                            .number(num)
+                            .color(color)
+                            .build());
+                }
+            }
+        }
+
+        // 2. 조커 타일 생성 (2장)
+        for (int i = 0; i < 2; i++) {
+            tiles.add(RummikubTile.builder()
+                    .id(idCounter++)
+                    .number(0)
+                    .color(TileColor.JOKER)
+                    .build());
+        }
+
+        // 3. 무작위로 섞기
+        Collections.shuffle(tiles);
+        
+        return tiles;
+    }
+    
     /**
      * 바닥에 놓인 전체 세트들의 총점 계산 (등록 30점 체크용)
      */

@@ -1,11 +1,13 @@
 package mows.board.game.rummikub;
 
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
 @Getter
 @AllArgsConstructor
+@Builder
 @EqualsAndHashCode
 public class RummikubTile {
     private final int id;

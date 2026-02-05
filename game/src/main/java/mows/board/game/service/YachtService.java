@@ -41,7 +41,7 @@ import mows.board.game.util.YachtCalculator;
 
 @Service
 @RequiredArgsConstructor
-public class YachtService {
+public class YachtService implements GameEngine {
     private final YachtGameRepository yachtGameRepository;
     private final YachtScoreCardRepository scoreCardRepository;
     private final GameLogRepository logRepository;
@@ -55,13 +55,14 @@ public class YachtService {
     private static final String GAME_STATUS_KEY = "yacht:status:";
     private final Random random = new Random();
 
+    @Override
+    public GameType getSupportedGameType() {
+        return GameType.YACHT;
+    }
+
+    @Override
     @Transactional
-    public YachtGame startGame(GameRoom room, List<String> participants) {
-        yachtGameRepository.findByGameRoomIdAndStatus(room.getId(), GameStatus.IN_PROGRESS)
-        .ifPresent(oldGame -> {
-            oldGame.setStatus(GameStatus.FINISHED);
-            yachtGameRepository.save(oldGame);
-        });
+    public Long startGame(GameRoom room, List<String> participants) {
 
         YachtGame game = YachtGame.builder()
                 .gameRoom(room)
@@ -80,7 +81,7 @@ public class YachtService {
             scoreCardRepository.save(card);
         }
 
-        return savedGame;
+        return savedGame.getId();
     }
 
     public void updateKeepStatus(Long gameId, String sender, List<Integer> keepIndices) {
@@ -256,10 +257,7 @@ public class YachtService {
 
         // 방 및 유저 세션 초기화
         GameRoom room = game.getGameRoom();
-        Long originalRoomId = null;
-
         if (room != null) {
-            originalRoomId = room.getId();
             room.backToWaiting();
             gameRoomRepository.save(room);
 
@@ -287,7 +285,7 @@ public class YachtService {
         messagingTemplate.convertAndSend("/topic/game/" + game.getId(), YachtEvent.builder()
             .type(YachtEvent.EventType.GAME_OVER)
             .sender("SYSTEM")
-            .roomId(originalRoomId)
+            .roomId(room.getId())
             .data(getFinalResult(game.getId())) 
             .build());
     }

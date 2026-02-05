@@ -80,7 +80,7 @@ public class RummikubController {
         
         // 2. 요청한 유저의 개인 데이터 (내 손패)
         User user = userRepository.findByEmail(email).orElseThrow();
-        RummikubPlayer player = playerRepository.findByGameRoomIdAndNickname(roomId, user.getNickname())
+        RummikubPlayer player = playerRepository.findByGameIdAndNickname(roomId, user.getNickname())
                 .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND));
         
         // RummikubService의 deserializeTiles를 사용하기 위해 public 혹은 static 처리 필요

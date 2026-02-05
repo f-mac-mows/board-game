@@ -21,8 +21,9 @@ public enum GameErrorCode {
 
     // 루미큐브 전용 (3000번대)
     INSUFFICIENT_SCORE("RUMMIKUB_3001", "첫 등록은 30점 이상이어야 합니다."),
-    NO_MORE_TILES("RUMMIKUB_3002", "더 이상 타일이 없습니다."),
-    INVALID_COMBINATION("RUMMIKUB_3003", "유효하지 않은 조합입니다.");
+     NO_MORE_TILES("RUMMIKUB_3002", "더 이상 타일이 없습니다."),
+    INVALID_COMBINATION("RUMMIKUB_3003", "유효하지 않은 조합입니다."),
+    BAD_REQUEST("RUMMIKUB_3004", "타일 데이터 부정 조작이 감지되었습니다.");
 
     private final String code;
     private final String defaultMessage;

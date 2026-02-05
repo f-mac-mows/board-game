@@ -3,17 +3,20 @@ package mows.board.game.rummikub;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.hibernate.annotations.BatchSize;
+
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.MapsId;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
-import jakarta.persistence.OneToOne;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -29,24 +32,25 @@ import mows.board.game.type.GameStatus;
 @AllArgsConstructor
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class RummikubGame {
-    @Id
-    private Long roomId;
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
 
-    @OneToOne(fetch = FetchType.LAZY)
-    @MapsId
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "room_id")
     private GameRoom gameRoom;
 
     @Column(columnDefinition = "TEXT")
     private String tilePool;
 
-    private String currentTurnNickname; // ID 대신 Nickname으로 변경
+    private String currentTurnNickname;
 
     @OneToMany(mappedBy = "game", cascade = CascadeType.ALL, orphanRemoval = true)
+    @BatchSize(size = 10) // 추가: 한 번에 10개씩 묶어서 쿼리 실행
     @Builder.Default
     private List<RummikubPlayer> players = new ArrayList<>();
 
     @OneToMany(mappedBy = "game", cascade = CascadeType.ALL, orphanRemoval = true)
+    @BatchSize(size = 50) // 추가
     @Builder.Default
     private List<RummikubTableSet> tableSets = new ArrayList<>();
 
