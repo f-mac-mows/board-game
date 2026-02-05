@@ -7,6 +7,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 import mows.board.game.entity.BaseGameLog;
 import mows.board.game.entity.YachtGameLog;
+import mows.board.game.rummikub.RummikubGameLog;
+import mows.board.game.rummikub.RummikubGameLogResponse;
 import mows.board.game.type.GameType;
 import mows.board.game.type.LogAction;
 
@@ -28,6 +30,10 @@ public abstract class GameLogResponse {
             return YachtGameLogResponse.from(yachtLog);
         }
 
+        if (entity instanceof RummikubGameLog rummikubLog) {
+            return RummikubGameLogResponse.from(rummikubLog);
+        }
+
         // 2. 부모 객체(BaseGameLog)로 로드되었지만 게임 타입이 YACHT인 경우 (과거 데이터 구제)
         if (entity.getGameType() == GameType.YACHT) {
             return YachtGameLogResponse.builder()
@@ -38,6 +44,17 @@ public abstract class GameLogResponse {
                     .action(entity.getAction())
                     .timestamp(entity.getTimestamp())
                     // 상세 필드는 entity에 없으므로 null로 나가지만, 객체 자체가 null은 아님
+                    .build();
+        }
+
+        // 루미큐브 과거 데이터 구제 로직도 동일하게 적용 가능
+        if (entity.getGameType() == GameType.RUMMIKUB) {
+            return RummikubGameLogResponse.builder()
+                    .id(entity.getId())
+                    .gameId(entity.getGameId())
+                    .nickname(entity.getNickname())
+                    .action(entity.getAction())
+                    .timestamp(entity.getTimestamp())
                     .build();
         }
 

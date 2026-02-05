@@ -14,8 +14,8 @@ import mows.board.game.entity.Quest;
 import mows.board.game.entity.Reward;
 import mows.board.game.entity.Title;
 import mows.board.game.repository.AchievementRepository;
-// import mows.board.game.repository.GameHistoryRepository;
-// import mows.board.game.repository.GameLogRepository;
+import mows.board.game.repository.GameHistoryRepository;
+import mows.board.game.repository.GameLogRepository;
 import mows.board.game.repository.GameMasterRepository;
 import mows.board.game.repository.LevelMasterRepository;
 import mows.board.game.repository.QuestRepository;
@@ -39,8 +39,8 @@ public class DataInitializer implements CommandLineRunner {
     private final TitleRepository titleRepository;
     private final QuestRepository questRepository;
 
-    // private final GameLogRepository gameLogRepository;
-    // private final GameHistoryRepository gameHistoryRepository;
+    private final GameLogRepository gameLogRepository;
+    private final GameHistoryRepository gameHistoryRepository;
 
     private final GameMasterRepository gameMasterRepository;
     private final LevelMasterRepository levelMasterRepository;
@@ -54,9 +54,9 @@ public class DataInitializer implements CommandLineRunner {
     public void run(String... args) {
 
         // // 몽고DB 데이터 초기화
-        // gameLogRepository.deleteAll();
-        // gameHistoryRepository.deleteAll();
-        // System.out.println("✅ MongoDB: GameLogs & GameHistories cleared.");
+        gameLogRepository.deleteAll();
+        gameHistoryRepository.deleteAll();
+        System.out.println("✅ MongoDB: GameLogs & GameHistories cleared.");
 
         // 1. 초기 칭호 데이터
         if (titleRepository.count() == 0) {
@@ -142,6 +142,21 @@ public class DataInitializer implements CommandLineRunner {
                 .build());
             System.out.println("✅ GameMaster: YACHT settings initialized.");
         }
+
+        if (gameMasterRepository.findById(GameType.RUMMIKUB).isEmpty()) {
+            gameMasterRepository.save(GameMaster.builder()
+                .gameType(GameType.RUMMIKUB)
+                .winExp(150L) // 루미큐브가 플레이 시간이 더 기니까 경험치를 더 줌
+                .lossExp(30L)
+                .drawExp(70L)
+                .winMmr(30)
+                .lossMmr(20)
+                .winReward(new Reward(RewardType.GOLD, "100", "100 Gold"))
+                .lossReward(new Reward(RewardType.GOLD, "20", "20 Gold"))
+                .drawReward(new Reward(RewardType.GOLD, "50", "50 Gold"))
+                .build());
+        }
+
 
         // 4. 레벨 마스터 데이터 초기화 (계정 및 게임 레벨)
         if (levelMasterRepository.count() == 0) {

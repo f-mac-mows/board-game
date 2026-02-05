@@ -89,4 +89,16 @@ public class GameLogService {
             buffer.clear();
         }
     }
+
+    public List<GameLogResponse> getRummikubLogs(Long gameId) {
+        // 루미큐브는 복기를 위해 순서대로 전체 로그를 가져오는 경우가 많음
+        List<BaseGameLog> entities = logRepository.findByGameTypeAndGameIdOrderByIdAsc(
+            GameType.RUMMIKUB, gameId
+        );
+
+        return entities.stream()
+                .map(GameLogResponse::fromEntity)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+    }
 }

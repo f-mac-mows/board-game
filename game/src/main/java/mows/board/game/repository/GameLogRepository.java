@@ -21,4 +21,6 @@ public interface GameLogRepository extends MongoRepository<BaseGameLog, String> 
     // 초기 로딩용: 최신 로그 N개 조회
     List<BaseGameLog> findByGameTypeAndGameIdOrderByIdAsc(
         GameType gameType, Long gameId, Pageable pageable);
+
+    List<BaseGameLog> findByGameTypeAndGameIdOrderByIdAsc(GameType gameType, Long gameId);
 }
