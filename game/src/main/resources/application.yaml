@@ -8,8 +8,9 @@ server:
       force: true
 
 app:
-    ses:
-      configuration-set: "walrung-config"
+  frontend-url: ${FRONTEND_URL:https://walrung.com}
+  ses:
+    configuration-set: "walrung-config"
       
 spring:
   application:

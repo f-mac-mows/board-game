@@ -17,7 +17,12 @@ public enum GameErrorCode {
     NOT_YOUR_TURN("YACHT_2001", "현재 당신의 차례가 아닙니다."),
     NO_MORE_ROLLS("YACHT_2002", "주사위를 더 이상 굴릴 수 없습니다."),
     ALREADY_FILLED("YACHT_2003", "이미 점수가 기입된 항목입니다."),
-    INVALID_CATEGORY("YACHT_2004", "유효하지 않은 카테고리입니다.");
+    INVALID_CATEGORY("YACHT_2004", "유효하지 않은 카테고리입니다."),
+
+    // 루미큐브 전용 (3000번대)
+    INSUFFICIENT_SCORE("RUMMIKUB_3001", "첫 등록은 30점 이상이어야 합니다."),
+    NO_MORE_TILES("RUMMIKUB_3002", "더 이상 타일이 없습니다."),
+    INVALID_COMBINATION("RUMMIKUB_3003", "유효하지 않은 조합입니다.");
 
     private final String code;
     private final String defaultMessage;

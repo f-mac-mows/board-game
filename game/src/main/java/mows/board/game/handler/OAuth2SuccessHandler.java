@@ -6,6 +6,7 @@ import java.util.concurrent.TimeUnit;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
@@ -22,6 +23,10 @@ import mows.board.game.service.QuestService;
 @Component
 @RequiredArgsConstructor
 public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
+
+    @Value("${app.frontend-url}")
+    private String frontendUrl;
+    
     private final JwtTokenProvider jwtTokenProvider;
     private final UserRepository userRepository;
     private final RedisTemplate<String, Object> redisTemplate;
@@ -53,33 +58,39 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
             14, TimeUnit.DAYS
         );
 
-        // Access Token 쿠키 (기존과 동일)
-        ResponseCookie accessCookie = createCookie("accessToken", accessToken, 3600);
-        // Refresh Token 쿠키 (추가 - 보안을 위해 만료 시간을 길게)
-        ResponseCookie refreshCookie = createCookie("refreshToken", refreshToken, 3600 * 24 * 14);
+        // 1. 쿠키 생성 (SameSite "None"과 Secure 설정 필수)
+        // workers.dev와 api.walrung.com은 도메인이 다르므로 domain 설정을 생략하거나 
+        // 각 환경에 맞게 유동적으로 처리해야 합니다.
+        String cookieDomain = frontendUrl.contains("walrung.com") ? "walrung.com" : null;
+
+        ResponseCookie accessCookie = createCookie("accessToken", accessToken, 3600, cookieDomain);
+        ResponseCookie refreshCookie = createCookie("refreshToken", refreshToken, 3600 * 24 * 14, cookieDomain);
 
         response.addHeader(HttpHeaders.SET_COOKIE, accessCookie.toString());
         response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
 
-        // URL은 토큰 없이 리다이렉트
-        String targetUrl;
-        if (user.isProfileCompleted()) {
-            targetUrl = "https://walrung.com/";
-        } else {
-            targetUrl = "https://walrung.com/set-nickname";
-        }
+        // 2. 리다이렉트 경로 결정
+        String targetUrl = user.isProfileCompleted() ? 
+                           frontendUrl + "/" : 
+                           frontendUrl + "/set-nickname";
 
         getRedirectStrategy().sendRedirect(request, response, targetUrl);
     }
 
-    private ResponseCookie createCookie(String name, String value, long maxAge) {
-        return ResponseCookie.from(name, value)
-                .domain("walrung.com")
+    // 쿠키 생성 메서드 수정 (domain 인자 추가)
+    private ResponseCookie createCookie(String name, String value, long maxAge, String domain) {
+        ResponseCookie.ResponseCookieBuilder builder = ResponseCookie.from(name, value)
                 .path("/")
                 .httpOnly(true)
                 .secure(true)
                 .maxAge(maxAge)
-                .sameSite("Lax")
-                .build();
+                .sameSite("None"); // 크로스 도메인 간 쿠키 전송을 위해 None 권장
+
+        // workers.dev 같은 서브도메인 공유를 위해 도메인 설정
+        if (domain != null) {
+            builder.domain(domain);
+        }
+        
+        return builder.build();
     }
 }
