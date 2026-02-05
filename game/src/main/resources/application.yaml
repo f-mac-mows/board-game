@@ -63,7 +63,7 @@ spring:
           google:
             client-id: ${CLIENT_ID}
             client-secret: ${CLIENT_SECRET}
-            redirect-uri: "https://walrung.com/login/oauth2/code/google"
+            redirect-uri: "https://api.walrung.com/login/oauth2/code/google"
             scope:
               - email
               - profile
