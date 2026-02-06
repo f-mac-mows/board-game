@@ -25,6 +25,7 @@ import mows.board.game.repository.GameLogRepository;
 import mows.board.game.repository.GameRoomRepository;
 import mows.board.game.repository.UserRepository;
 import mows.board.game.service.GameEngine;
+import mows.board.game.service.GameHistoryService;
 import mows.board.game.service.GameService;
 import mows.board.game.type.GameErrorCode;
 import mows.board.game.type.GameStatus;
@@ -46,6 +47,7 @@ public class RummikubService implements GameEngine {
     private final SimpMessagingTemplate messagingTemplate;
     private final ObjectMapper objectMapper;
     private final GameLogRepository logRepository;
+    private final GameHistoryService gameHistoryService;
 
     private static final String TIMER_KEY = "rummikub:timer:";
 
@@ -144,7 +146,9 @@ public class RummikubService implements GameEngine {
         if (request.getNewHand().isEmpty()) {
             processGameEnd(game, player);
         } else {
-            completeTurn(game, RummikubEvent.EventType.TURN_SUBMITTED, request.getNickname());
+            // [LOG] 타일 제출 로그 기록
+            saveRummikubLog(game, player.getNickname(), LogAction.TURN_SUBMIT, null, null, "Submitted!");
+            completeTurn(game, RummikubEvent.EventType.TURN_CHANGED, request.getNickname());
         }
     }
 
@@ -279,6 +283,33 @@ public class RummikubService implements GameEngine {
         // 공통 엔진 호출 (MMR, 경험치 등)
         gameService.processCommonGameEnd(GameType.RUMMIKUB, participants, winner);
         
+        // 게임 전적 기록
+        Map<String, Object> details = new HashMap<>();
+        List<RummikubPlayerScoreDto> scores = game.getPlayers().stream()
+            .map(p -> {
+                // 벌점 계산 (조커 30점, 나머지는 숫자 합)
+                int penalty = deserializeTiles(p.getHandTiles()).stream()
+                    .mapToInt(t -> t.isJoker() ? 30 : t.getNumber())
+                    .sum();
+                
+                return RummikubPlayerScoreDto.builder()
+                    .nickname(p.getNickname())
+                    .score(penalty)
+                    .build();
+            }).toList();
+
+        // 기록용 데이터 구성 (예: {"scores": [{"nickname": "옹옹", "score": 15}, ...]})
+        details.put("playerScores", scores);
+        details.put("totalPenaltyPool", scores.stream().mapToInt(RummikubPlayerScoreDto::getScore).sum());
+
+        gameHistoryService.recordGame(
+            game.getId(),
+            GameType.RUMMIKUB,
+            participants.stream().map(User::getId).toList(),
+            winner != null ? winner.getId() : null,
+            details
+        );
+
         // 2. [핵심] GameRoom 상태 초기화
         GameRoom room = gameRoomRepository.findById(game.getId()).orElse(null);
         if (room != null) {

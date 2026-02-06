@@ -50,6 +50,3 @@ docker compose up -d
 `docker exec -it board-game-db psql -U user -d game_db`
 
 DROP SCHEMA public CASCADE; CREATE SCHEMA public;
-
-## dev 프론트 연동
-FRONTEND_URL=https://dev-board-game-front.f-mac-mows.workers.dev ./gradlew clean bootRun
