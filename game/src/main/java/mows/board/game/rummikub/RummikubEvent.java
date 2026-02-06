@@ -7,8 +7,6 @@ import lombok.*;
 @Builder
 public class RummikubEvent {
     public enum EventType { 
-        TILE_DRAWN,      // 타일 한 장 뽑음
-        TURN_SUBMITTED,  // 조합 제출 성공
         TURN_CHANGED,    // 턴이 넘어감 (타임아웃 포함)
         GAME_OVER,       // 게임 종료
         USER_DISCONNECTED // 유저 접속 끊김

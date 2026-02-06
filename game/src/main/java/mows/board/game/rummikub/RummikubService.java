@@ -179,7 +179,7 @@ public class RummikubService implements GameEngine {
         // [LOG] 타일 드로우 로그 기록
         saveRummikubLog(game, nickname, LogAction.TILE_DRAW, drawn.getId(), null, "Drawn from pool");
 
-        completeTurn(game, RummikubEvent.EventType.TILE_DRAWN, nickname);
+        completeTurn(game, RummikubEvent.EventType.TURN_CHANGED, nickname);
     }
 
     /**
@@ -196,7 +196,7 @@ public class RummikubService implements GameEngine {
         logRepository.save(log);
 
         // 실시간 동기화를 위해 다른 플레이어들에게 로그 전달
-        messagingTemplate.convertAndSend("/topic/game/" + roomId + "/sync", 
+        messagingTemplate.convertAndSend("/topic/game/RUMMIKUB/" + roomId + "/sync", 
             RummikubGameLogResponse.from(log));
     }
 
@@ -327,7 +327,7 @@ public class RummikubService implements GameEngine {
         
         redisTemplate.delete(TIMER_KEY + game.getId());
         
-        messagingTemplate.convertAndSend("/topic/game/" + game.getId(), RummikubEvent.builder()
+        messagingTemplate.convertAndSend("/topic/game/RUMMIKUB/" + game.getId(), RummikubEvent.builder()
                 .type(RummikubEvent.EventType.GAME_OVER)
                 .sender("SYSTEM")
                 .data(getFinalResult(game))
@@ -360,7 +360,7 @@ public class RummikubService implements GameEngine {
                 .remainingSeconds(ttl != null && ttl > 0 ? ttl : 0)
                 .build();
 
-        messagingTemplate.convertAndSend("/topic/game/" + game.getId(), event);
+        messagingTemplate.convertAndSend("/topic/game/RUMMIKUB/" + game.getId(), event);
     }
 
     private String serialize(Object obj) {
