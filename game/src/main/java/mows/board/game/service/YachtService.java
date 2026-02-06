@@ -102,7 +102,7 @@ public class YachtService implements GameEngine {
 
         Long ttl = redisTemplate.getExpire("yacht:timer:" + gameId, TimeUnit.SECONDS);
     
-        messagingTemplate.convertAndSend("/topic/game/" + gameId, KeepIndicesRequest.builder()
+        messagingTemplate.convertAndSend("/topic/game/YACHT/" + gameId, KeepIndicesRequest.builder()
                 .type(YachtEvent.EventType.KEEP_UPDATED)
                 .sender(sender)
                 .keepIndices(keepIndices)
@@ -201,7 +201,7 @@ public class YachtService implements GameEngine {
 
             YachtResultResponse finalResult = getFinalResult(gameId);
 
-            messagingTemplate.convertAndSend("/topic/game/" + gameId, YachtEvent.builder()
+            messagingTemplate.convertAndSend("/topic/game/YACHT/" + gameId, YachtEvent.builder()
                     .type(YachtEvent.EventType.GAME_OVER)
                     .sender(nickname)
                     .data(finalResult) 
@@ -282,7 +282,7 @@ public class YachtService implements GameEngine {
         redisTemplate.delete(GAME_STATUS_KEY + game.getId());
         redisTemplate.delete("yacht:timer:" + game.getId());;
 
-        messagingTemplate.convertAndSend("/topic/game/" + game.getId(), YachtEvent.builder()
+        messagingTemplate.convertAndSend("/topic/game/YACHT/" + game.getId(), YachtEvent.builder()
             .type(YachtEvent.EventType.GAME_OVER)
             .sender("SYSTEM")
             .roomId(room.getId())
@@ -474,6 +474,6 @@ public class YachtService implements GameEngine {
         // event 객체에 현재 남은 시간을 포함 (DTO에 필드 추가 필요)
         event.setRemainingSeconds(ttl != null && ttl > 0 ? ttl : 0);
         
-        messagingTemplate.convertAndSend("/topic/game/" + gameId, event);
+        messagingTemplate.convertAndSend("/topic/game/YACHT/" + gameId, event);
     }
 }
