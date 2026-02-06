@@ -9,5 +9,5 @@ import mows.board.game.type.GameStatus;
 
 public interface GameRoomRepository extends JpaRepository<GameRoom, Long> {
     List<GameRoom> findAllByStatusNotOrderByStatusDescCreatedAtDesc(GameStatus status);
-    List<GameRoom> findAllActiveRooms();
+    List<GameRoom> findAllByOrderByCreatedAtDesc();
 }

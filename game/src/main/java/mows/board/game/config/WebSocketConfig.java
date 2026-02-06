@@ -14,7 +14,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
-    private final YachtInterceptor yachtInterceptor;
+    private final GameInterceptor yachtInterceptor;
 
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {

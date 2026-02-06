@@ -113,7 +113,7 @@ public class GameRoomService {
     }
 
     public List<GameRoomResponse> getAllWaitingRooms() {
-        return gameRoomRepository.findAllActiveRooms()
+        return gameRoomRepository.findAllByOrderByCreatedAtDesc()
                 .stream()
                 .map(GameRoomResponse::from)
                 .toList();
@@ -250,6 +250,7 @@ public class GameRoomService {
                 .roomId(roomId)
                 .sender("SYSTEM")
                 .message(String.valueOf(gameId))
+                .gameType(room.getGameType())
                 .build();
         // 게임 시작 시 필요한 추가 브로드캐스트 (예: 게임 페이지 이동 신호)
         messagingTemplate.convertAndSend("/topic/room/" + roomId, startSignal);
@@ -266,6 +267,7 @@ public class GameRoomService {
                 .sender(sender)
                 .message(message)
                 .currentPlayers(currentPlayers)
+                .gameType(gameType)
                 .build();
         messagingTemplate.convertAndSend("/topic/room/" + roomId, gameMessage);
     }

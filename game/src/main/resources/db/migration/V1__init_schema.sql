@@ -76,24 +76,19 @@ CREATE TABLE game_rooms (
     title VARCHAR(255),
     host_nickname VARCHAR(50),
     game_type VARCHAR(50),
-    status VARCHAR(50) DEFAULT 'WAITING',
+    status VARCHAR(50) DEFAULT 'WAITING', -- 'DELETED'가 여기 들어갑니다.
     max_players INTEGER NOT NULL,
     current_players INTEGER DEFAULT 1,
     current_game_id BIGINT,
     created_at TIMESTAMP WITHOUT TIME ZONE,
     CONSTRAINT game_rooms_game_type_check 
-    CHECK (game_type IN (
-        'YACHT', 
-        'GOMOKU', 
-        'ONECARD', 
-        'BLACKJACK', 
-        'COCKROACH_POKER', 
-        'NO_THANKS', 
-        'LEXIO', 
-        'RUMMIKUB', 
-        'DALMUTI'
-    ))
+    CHECK (game_type IN ('YACHT', 'GOMOKU', 'ONECARD', 'BLACKJACK', 'COCKROACH_POKER', 'NO_THANKS', 'LEXIO', 'RUMMIKUB', 'DALMUTI'))
 );
+
+-- 삭제되지 않은 방을 빠르게 찾기 위한 인덱스
+CREATE INDEX idx_active_game_rooms ON game_rooms (status, created_at) 
+WHERE status <> 'DELETED';
+
 
 -- 야추 게임 데이터
 CREATE TABLE yacht_game (

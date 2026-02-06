@@ -8,7 +8,8 @@ import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import mows.board.game.dto.YachtEvent;
+import mows.board.game.dto.GameEvent;
+import mows.board.game.util.GameEventFactory;
 
 @Component
 @RequiredArgsConstructor
@@ -16,6 +17,7 @@ import mows.board.game.dto.YachtEvent;
 public class WebsocketEventListener {
 
     private final SimpMessagingTemplate messagingTemplate;
+    private final GameEventFactory eventFactory;
 
     @EventListener
     public void handleWebSocketDisconnectListener(SessionDisconnectEvent event) {
@@ -23,19 +25,16 @@ public class WebsocketEventListener {
 
         // 세션에서 닉네임과 게임ID 추출
         String nickname = (String) headerAccessor.getSessionAttributes().get("nickname");
-        String gameIdStr = (String) headerAccessor.getSessionAttributes().get("gameId");
+        String gameType = (String) headerAccessor.getSessionAttributes().get("gameType");
+        String gameId = (String) headerAccessor.getSessionAttributes().get("gameId");
 
-        if (nickname != null && gameIdStr != null) {
-            Long gameId = Long.parseLong(gameIdStr);
+        if (nickname != null && gameType != null && gameId != null) {
+            GameEvent disconnectEvent = eventFactory.createDisconnectEvent(gameType, nickname);
+            // 경로 예시: /topic/game/YACHT/1
+            String destination = String.format("/topic/game/%s/%s", gameType, gameId);
 
-            // 상대에게 퇴장 알림 전송
-            YachtEvent disconnectEvent = YachtEvent.builder()
-                    .type(YachtEvent.EventType.USER_DISCONNECTED)
-                    .sender("SYSTEM")
-                    .data(nickname + "님의 연결이 끊겼습니다.")
-                    .build();
-
-            messagingTemplate.convertAndSend("/topic/game" + gameId, disconnectEvent);
+            messagingTemplate.convertAndSend(destination, disconnectEvent);
+            log.info("📡 Disconnect notification sent to {}: {}", destination, nickname);
         }
     }
 }

@@ -17,7 +17,7 @@ import mows.board.game.repository.UserRepository;
 
 @Component
 @RequiredArgsConstructor
-public class YachtInterceptor implements ChannelInterceptor{
+public class GameInterceptor implements ChannelInterceptor{
     
     private final JwtTokenProvider jwtTokenProvider;
     private final UserRepository userRepository;
@@ -52,11 +52,11 @@ public class YachtInterceptor implements ChannelInterceptor{
         }
 
         else if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
-            String destination = accessor.getDestination();
-            String gameId = extractGameId(destination);
+            String[] gameInfo = extractGameInfo(accessor.getDestination());
             
-            if (gameId != null) {
-                accessor.getSessionAttributes().put("gameId", gameId);
+            if (gameInfo != null) {
+                accessor.getSessionAttributes().put("gameType", gameInfo[0]);
+                accessor.getSessionAttributes().put("gameId", gameInfo[1]);
             }
 
             if (accessor.getUser() != null) {
@@ -73,13 +73,16 @@ public class YachtInterceptor implements ChannelInterceptor{
         return message;
     }
 
-    private String extractGameId(String destination) {
+    private String[] extractGameInfo(String destination) {
         if (destination == null || !destination.startsWith("/topic/game/")) {
+            return null;
+        }
+        
+        // 예: /topic/game/RUMMIKUB/5 -> ["", "topic", "game", "RUMMIKUB", "5"]
+        String[] parts = destination.split("/");
+        if (parts.length >= 5) {
+            return new String[]{parts[3], parts[4]}; // {gameType, gameId}
+        }
         return null;
-    }
-
-    // "/topic/game/123" -> ["", "topic", "game", "123"] -> index 3 추출
-    String[] parts = destination.split("/");
-    return parts.length > 3 ? parts[3] : null;
     }
 }
