@@ -2,6 +2,8 @@ package mows.board.game.entity;
 
 import java.time.LocalDateTime;
 
+import org.hibernate.annotations.SQLRestriction;
+
 import jakarta.persistence.*;
 import lombok.*;
 import mows.board.game.type.GameType;
@@ -13,6 +15,7 @@ import mows.board.game.type.GameStatus;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
 @Builder
+@SQLRestriction("status <> 'DELETED'")
 public class GameRoom {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

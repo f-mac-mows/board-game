@@ -62,24 +62,24 @@ public class GameRoomService {
     private void validateUserNotInAnyRoom(String nickname) {
         Object roomIdObj = redisTemplate.opsForValue().get(USER_ROOM_KEY + nickname);
     
-    if (roomIdObj != null) {
-        Long roomId = Long.parseLong(roomIdObj.toString());
-        
-        // 1. 실제로 DB에 방이 존재하는지 확인
-        boolean roomExists = gameRoomRepository.existsById(roomId);
-        
-        // 2. Redis 멤버 리스트에 내가 실제로 들어있는지 확인
-        Boolean isMember = redisTemplate.opsForSet().isMember(String.format(ROOM_MEMBERS_KEY, roomId), nickname);
+        if (roomIdObj != null) {
+            Long roomId = Long.parseLong(roomIdObj.toString());
+            
+            // 1. 실제로 DB에 방이 존재하는지 확인
+            boolean roomExists = gameRoomRepository.existsById(roomId);
+            
+            // 2. Redis 멤버 리스트에 내가 실제로 들어있는지 확인
+            Boolean isMember = redisTemplate.opsForSet().isMember(String.format(ROOM_MEMBERS_KEY, roomId), nickname);
 
-        if (!roomExists || !Boolean.TRUE.equals(isMember)) {
-            // 정보가 꼬인 상태이므로 잘못된 Redis 키 삭제 후 진행 허용
-            redisTemplate.delete(USER_ROOM_KEY + nickname);
-            return;
+            if (!roomExists || !Boolean.TRUE.equals(isMember)) {
+                // 정보가 꼬인 상태이므로 잘못된 Redis 키 삭제 후 진행 허용
+                redisTemplate.delete(USER_ROOM_KEY + nickname);
+                return;
+            }
+
+            // 진짜로 참여 중인 경우에만 예외 발생
+            throw new IllegalStateException("이미 참여 중인 방이 있습니다. (방 번호: " + roomId + ")");
         }
-
-        // 진짜로 참여 중인 경우에만 예외 발생
-        throw new IllegalStateException("이미 참여 중인 방이 있습니다. (방 번호: " + roomId + ")");
-    }
     }
 
     @Transactional
