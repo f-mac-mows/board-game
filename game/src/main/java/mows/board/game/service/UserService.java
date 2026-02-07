@@ -8,7 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
-import mows.board.game.dto.UserProfileResponse;
+import mows.board.game.dto.EssentialProfileResponse;
+import mows.board.game.dto.UserGameDataResponse;
 import mows.board.game.dto.UserSettingRequest;
 import mows.board.game.dto.UserSettingResponse;
 import mows.board.game.entity.User;
@@ -171,16 +172,12 @@ public class UserService {
         initializeUserResources(user);
     }
 
-    public UserProfileResponse getUserProfile(String email) {
+    public EssentialProfileResponse getUserProfile(String email) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
 
         UserAccountStat aStat = userAccountStatRepository.findByUser(user)
                 .orElseThrow(() -> new IllegalArgumentException("계정 스탯이 생성되지 않은 유저입니다."));
-        UserAsset asset = userAssetRepository.findByUser(user)
-                .orElseThrow(() -> new IllegalStateException("자산 정보가 생성되지 않은 유저입니다."));
-        List<UserStat> stat = userStatRepository.findAllByUser(user)
-                .orElseThrow(() -> new IllegalStateException("게임 스탯이 생성되지 않은 유저입니다."));
 
         UserTitle activeTitle = userTitleRepository.findEquippedTitleByUserId(user.getId())
                 .orElse(null);
@@ -189,7 +186,7 @@ public class UserService {
         Object roomIdObj = redisTemplate.opsForValue().get(USER_ROOM_KEY + user.getNickname());
         Long activeRoomId = (roomIdObj != null) ? Long.parseLong(roomIdObj.toString()) : null;
 
-        return UserProfileResponse.of(user, aStat, asset, stat, activeRoomId, activeTitle);
+        return EssentialProfileResponse.of(user, aStat, activeRoomId, activeTitle);
     }
 
     public Boolean checkNickname(String nickname) {
@@ -219,5 +216,15 @@ public class UserService {
         return userSettingRepository.findByUserEmail(email)
                 .map(UserSettingResponse::from)
                 .orElse(new UserSettingResponse(false, 0.5)); // 없으면 기본값
+    }
+
+    public UserGameDataResponse getUserData(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+        UserAsset asset = userAssetRepository.findByUser(user)
+                .orElseThrow(() -> new IllegalStateException("자산 정보가 생성되지 않은 유저입니다."));
+        List<UserStat> stat = userStatRepository.findAllByUser(user)
+                .orElseThrow(() -> new IllegalStateException("게임 스탯이 생성되지 않은 유저입니다."));
+        return UserGameDataResponse.of(asset, stat);
     }
 }

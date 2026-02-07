@@ -22,6 +22,7 @@ import mows.board.game.repository.QuestRepository;
 import mows.board.game.repository.TitleRepository;
 import mows.board.game.repository.UserAccountStatRepository;
 import mows.board.game.repository.UserStatRepository;
+import mows.board.game.service.MasterDataService;
 import mows.board.game.service.RankingService;
 import mows.board.game.type.AchievementCategory;
 import mows.board.game.type.AchievementCode;
@@ -48,6 +49,8 @@ public class DataInitializer implements CommandLineRunner {
     private final UserStatRepository userStatRepository;
     private final UserAccountStatRepository accountStatRepository;
     private final RankingService rankingService;
+
+    private final MasterDataService masterDataService;
 
     @Override
     @Transactional
@@ -179,6 +182,9 @@ public class DataInitializer implements CommandLineRunner {
             System.out.println("✅ LevelMaster: Level tables initialized.");
         }
         syncRankingsToRedis();
+
+        masterDataService.reload();
+        System.out.println("✅ MasterDataService cache reloaded.");
     }
 
     private void syncRankingsToRedis() {

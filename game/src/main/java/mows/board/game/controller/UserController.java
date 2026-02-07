@@ -13,7 +13,8 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import mows.board.game.dto.CreateNicknameRequest;
-import mows.board.game.dto.UserProfileResponse;
+import mows.board.game.dto.EssentialProfileResponse;
+import mows.board.game.dto.UserGameDataResponse;
 import mows.board.game.dto.UserSettingRequest;
 import mows.board.game.dto.UserSettingResponse;
 import mows.board.game.service.UserService;
@@ -44,9 +45,15 @@ public class UserController {
     }
 
     @GetMapping("/me")
-    public ResponseEntity<UserProfileResponse> getMyInfo(@AuthenticationPrincipal String email) {
-        UserProfileResponse profile = userService.getUserProfile(email);
+    public ResponseEntity<EssentialProfileResponse> getMyInfo(@AuthenticationPrincipal String email) {
+        EssentialProfileResponse profile = userService.getUserProfile(email);
         return ResponseEntity.ok(profile);
+    }
+
+    @GetMapping("/game-data")
+    public ResponseEntity<UserGameDataResponse> getMyData(@AuthenticationPrincipal String email) {
+        UserGameDataResponse data = userService.getUserData(email);
+        return ResponseEntity.ok(data);
     }
 
     @GetMapping("/settings")

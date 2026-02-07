@@ -21,9 +21,9 @@ import lombok.RequiredArgsConstructor;
 import mows.board.game.config.JwtTokenProvider;
 import mows.board.game.dto.EmailRequest;
 import mows.board.game.dto.EmailVerifyRequest;
+import mows.board.game.dto.EssentialProfileResponse;
 import mows.board.game.dto.LoginRequest;
 import mows.board.game.dto.SignUpRequest;
-import mows.board.game.dto.UserProfileResponse;
 import mows.board.game.entity.User;
 import mows.board.game.service.EmailService;
 import mows.board.game.service.LogoutService;
@@ -98,7 +98,7 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<UserProfileResponse> login(@Valid @RequestBody LoginRequest dto, HttpServletResponse response) {
+    public ResponseEntity<EssentialProfileResponse> login(@Valid @RequestBody LoginRequest dto, HttpServletResponse response) {
         User user = userService.login(dto.getEmail(), dto.getPassword());
 
         // 2. Access 및 Refresh 토큰 생성

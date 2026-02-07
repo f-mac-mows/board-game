@@ -24,7 +24,7 @@ public class MasterDataService {
     private List<LevelMaster> accountLevelTable;
     private List<LevelMaster> gameLevelTable;
     private Map<GameType, GameMaster> gameSettings;
-    
+
     @PostConstruct
     public void reload() {
         this.accountLevelTable = levelRepository.findByLevelTypeOrderByLevelAsc(LevelType.ACCOUNT);
@@ -33,7 +33,26 @@ public class MasterDataService {
             .collect(Collectors.toMap(GameMaster::getGameType, gm -> gm));
     }
 
-    public List<LevelMaster> getAccountLevelTable() { return accountLevelTable; }
-    public List<LevelMaster> getGameLevelTable() { return gameLevelTable; }
-    public GameMaster getGameSetting(GameType type) { return gameSettings.get(type); }
+    // ✨ 데이터가 없을 경우를 대비한 안전한 조회 로직
+    public GameMaster getGameSetting(GameType type) {
+        GameMaster setting = gameSettings.get(type);
+        if (setting == null) {
+            // 메모리에 없으면 DB에서 다시 찾고 캐시 업데이트
+            return gameRepository.findById(type).map(gm -> {
+                gameSettings.put(type, gm);
+                return gm;
+            }).orElse(null); 
+        }
+        return setting;
+    }
+
+    public List<LevelMaster> getAccountLevelTable() { 
+        if (accountLevelTable == null || accountLevelTable.isEmpty()) reload();
+        return accountLevelTable; 
+    }
+    
+    public List<LevelMaster> getGameLevelTable() { 
+        if (gameLevelTable == null || gameLevelTable.isEmpty()) reload();
+        return gameLevelTable; 
+    }
 }

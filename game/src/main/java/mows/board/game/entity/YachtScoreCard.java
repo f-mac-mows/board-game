@@ -1,5 +1,6 @@
 package mows.board.game.entity;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -38,7 +39,10 @@ public class YachtScoreCard {
     private Integer sixes;
 
     private Integer choice;
+
+    @Column(name = "four_of_a_kind")
     private Integer fourOfAKind;
+    
     private Integer fullHouse;
     private Integer smallStraight;
     private Integer largeStraight;
