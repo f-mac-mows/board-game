@@ -9,9 +9,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
 import mows.board.game.dto.UserProfileResponse;
+import mows.board.game.dto.UserSettingRequest;
+import mows.board.game.dto.UserSettingResponse;
 import mows.board.game.entity.User;
 import mows.board.game.entity.UserAccountStat;
 import mows.board.game.entity.UserAsset;
+import mows.board.game.entity.UserSetting;
 import mows.board.game.entity.UserStat;
 import mows.board.game.entity.UserTitle;
 import mows.board.game.exception.GameException;
@@ -19,6 +22,7 @@ import mows.board.game.repository.EmailBlacklistRepository;
 import mows.board.game.repository.UserAccountStatRepository;
 import mows.board.game.repository.UserAssetRepository;
 import mows.board.game.repository.UserRepository;
+import mows.board.game.repository.UserSettingRepository;
 import mows.board.game.repository.UserStatRepository;
 import mows.board.game.repository.UserTitleRepository;
 import mows.board.game.type.GameErrorCode;
@@ -43,6 +47,8 @@ public class UserService {
     private final QuestService questService;
     
     private final EmailBlacklistRepository blacklistRepository;
+
+    private final UserSettingRepository userSettingRepository;
 
     private static final String USER_ROOM_KEY = "user_at_room:";
 
@@ -107,6 +113,16 @@ public class UserService {
                         .build();
                 userStatRepository.save(stat);
             }
+        }
+
+        // ✨ 4. 기본 사운드 설정 생성
+        if (!userSettingRepository.existsByUser(user)) {
+            UserSetting setting = UserSetting.builder()
+                    .user(user)
+                    .isMuted(false)
+                    .volume(0.5)
+                    .build();
+            userSettingRepository.save(setting);
         }
     }
 
@@ -178,5 +194,30 @@ public class UserService {
 
     public Boolean checkNickname(String nickname) {
         return userRepository.existsByNickname(nickname);
+    }
+
+    @Transactional
+    public UserSettingResponse updateUserSetting(String email, UserSettingRequest request) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+
+        // 1. 기존 설정이 있으면 가져오고, 없으면 기본값으로 새로 생성
+        UserSetting setting = userSettingRepository.findByUser(user)
+            .orElseGet(() -> userSettingRepository.save(
+                UserSetting.builder().user(user).isMuted(false).volume(0.5).build()
+            ));
+
+        // 2. 값 변경
+        setting.update(request.getIsMuted(), request.getVolume());
+
+        // 3. 응답 반환
+        return UserSettingResponse.from(setting);
+    }
+
+    // 정보 조회 시에도 설정을 함께 내려주고 싶다면 추가
+    public UserSettingResponse getUserSetting(String email) {
+        return userSettingRepository.findByUserEmail(email)
+                .map(UserSettingResponse::from)
+                .orElse(new UserSettingResponse(false, 0.5)); // 없으면 기본값
     }
 }

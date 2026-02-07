@@ -3,17 +3,19 @@ package mows.board.game.controller;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import mows.board.game.dto.CreateNicknameRequest;
 import mows.board.game.dto.UserProfileResponse;
+import mows.board.game.dto.UserSettingRequest;
+import mows.board.game.dto.UserSettingResponse;
 import mows.board.game.service.UserService;
 
 @RestController
@@ -45,5 +47,15 @@ public class UserController {
     public ResponseEntity<UserProfileResponse> getMyInfo(@AuthenticationPrincipal String email) {
         UserProfileResponse profile = userService.getUserProfile(email);
         return ResponseEntity.ok(profile);
+    }
+
+    @PatchMapping("/settings")
+    @Transactional
+    public ResponseEntity<UserSettingResponse> upateSettings(
+        @RequestBody UserSettingRequest request,
+        @AuthenticationPrincipal String email)  {
+        
+        UserSettingResponse response = userService.updateUserSetting(email, request);
+        return ResponseEntity.ok(response);
     }
 }
