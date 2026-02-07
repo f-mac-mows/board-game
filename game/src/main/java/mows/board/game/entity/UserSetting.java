@@ -7,12 +7,14 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
+@Table(name = "user_setting")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class UserSetting {
@@ -27,14 +29,18 @@ public class UserSetting {
     private Boolean isMuted;
     private Double volume;
 
+    private Boolean bgmEnabled;
+    private Boolean sfxEnabled;
+
     @Builder
-    public UserSetting(User user, Boolean isMuted, Double volume) {
+    public UserSetting(User user, Boolean isMuted, Double volume, Boolean bgmEnabled, Boolean sfxEnabled) {
         this.user = user;
         this.isMuted = isMuted != null ? isMuted : false;
         this.volume = volume != null ? volume : 0.5;
+        this.bgmEnabled = bgmEnabled != null ? bgmEnabled : true;
+        this.sfxEnabled = sfxEnabled != null ? sfxEnabled : true;
     }
 
-    // 설정을 업데이트하는 도메인 로직
     public void update(Boolean isMuted, Double volume) {
         if (isMuted != null) this.isMuted = isMuted;
         if (volume != null) this.volume = volume;

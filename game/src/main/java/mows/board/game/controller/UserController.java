@@ -49,7 +49,13 @@ public class UserController {
         return ResponseEntity.ok(profile);
     }
 
-    @PatchMapping("/settings")
+    @GetMapping("/settings")
+    public ResponseEntity<UserSettingResponse> getMySetting(@AuthenticationPrincipal String email) {
+        UserSettingResponse response = userService.getUserSetting(email);
+        return ResponseEntity.ok(response);
+    }
+
+    @PatchMapping("/settings/update")
     @Transactional
     public ResponseEntity<UserSettingResponse> upateSettings(
         @RequestBody UserSettingRequest request,
