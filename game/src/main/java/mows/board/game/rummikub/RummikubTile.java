@@ -7,8 +7,8 @@ import lombok.Getter;
 
 @Getter
 @AllArgsConstructor
-@Builder
 @EqualsAndHashCode
+@Builder
 public class RummikubTile {
     private final int id;
     private final int number; // 1~13 (조커는 0)

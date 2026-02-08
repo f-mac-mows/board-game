@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import lombok.RequiredArgsConstructor;
 import mows.board.game.dto.GameLogResponse;
+import mows.board.game.rummikub.RummikubGameLogResponse;
 import mows.board.game.service.GameLogService;
 import mows.board.game.type.GameType;
 
@@ -27,5 +28,11 @@ public class GameLogController {
                 @RequestParam(required = false) String lastId)
     {
         return ResponseEntity.ok(gameLogService.getGameLogs(gameType, gameId, lastId));
+    }
+
+    @GetMapping("/rummikub/{gameId}/replay")
+    public ResponseEntity<List<RummikubGameLogResponse>> getRummikubReplay(@PathVariable Long gameId) {
+        // GameLogService에 미리 만들어둔 상세 조회 메서드 호출
+        return ResponseEntity.ok(gameLogService.getRummikubReplayLogs(gameId));
     }
 }

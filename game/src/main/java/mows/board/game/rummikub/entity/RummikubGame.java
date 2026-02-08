@@ -1,4 +1,4 @@
-package mows.board.game.rummikub;
+package mows.board.game.rummikub.entity;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -50,11 +50,20 @@ public class RummikubGame {
     private List<RummikubPlayer> players = new ArrayList<>();
 
     @OneToMany(mappedBy = "game", cascade = CascadeType.ALL, orphanRemoval = true)
-    @BatchSize(size = 50) // 추가
+    @BatchSize(size = 100) // 추가
     @Builder.Default
-    private List<RummikubTableSet> tableSets = new ArrayList<>();
+    private List<RummikubBoardTile> boardTiles = new ArrayList<>();
 
     @Enumerated(EnumType.STRING)
     @Builder.Default
     private GameStatus status = GameStatus.IN_PROGRESS;
+
+    // 편의 메서드: 바닥 타일 갱신
+    public void updateBoard(List<RummikubBoardTile> newTiles) {
+        this.boardTiles.clear();
+        newTiles.forEach(tile -> {
+            tile.setGame(this);
+            this.boardTiles.add(tile);
+        });
+    }
 }

@@ -16,27 +16,31 @@ import mows.board.game.type.LogAction;
 @TypeAlias("rummikub")
 public class RummikubGameLog extends BaseGameLog {
     
-    private Integer tileId;      // 이동한 타일 ID
-    private Integer fromX;       // 이전 좌표 (null이면 손패에서 나온 것)
+    private Integer tileId;      // 액션 대상 타일 ID (뽑기/개별 이동 등)
+    private List<Integer> tileIds; // 턴 제출 시 포함된 타일 ID 리스트
+
+    // 좌표 정보 (개별 이동 기록용)
+    private Integer fromX;
     private Integer fromY;
-    private Integer toX;         // 대상 좌표
+    private Integer toX;
     private Integer toY;
     
-    // 세트 단위 이동일 경우를 위해 (선택 사항)
-    private List<Integer> tileIds; 
+    /**
+     * [핵심] 복기용 바닥 스냅샷
+     * 당시 바닥에 놓인 모든 타일의 ID, X, Y, setId 정보를 포함합니다.
+     */
+    private String boardSnapshot; 
 
-    public static RummikubGameLog ofMove(Long gameId, String nickname, Integer tileId, 
-                                        Integer fromX, Integer fromY, Integer toX, Integer toY) {
+    // 턴 제출용 정적 팩토리 메서드 추가
+    public static RummikubGameLog ofSubmit(Long gameId, String nickname, List<Integer> tileIds, String snapshot, String memo) {
         return RummikubGameLog.builder()
                 .gameId(gameId)
                 .nickname(nickname)
                 .gameType(GameType.RUMMIKUB)
-                .action(LogAction.TILE_MOVE)
-                .tileId(tileId)
-                .fromX(fromX)
-                .fromY(fromY)
-                .toX(toX)
-                .toY(toY)
+                .action(LogAction.TURN_SUBMIT)
+                .tileIds(tileIds)
+                .boardSnapshot(snapshot)
+                .memo(memo)
                 .timestamp(LocalDateTime.now())
                 .build();
     }

@@ -1,6 +1,5 @@
-package mows.board.game.rummikub;
+package mows.board.game.rummikub.entity;
 
-import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -16,11 +15,10 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Getter @Setter
-@Builder
+@Getter @Setter @Builder
 @AllArgsConstructor
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class RummikubPlayer {
+public class RummikubBoardTile {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
@@ -28,11 +26,15 @@ public class RummikubPlayer {
     @JoinColumn(name = "game_id")
     private RummikubGame game;
 
-    private String nickname; // 유저 식별 및 표시용
+    private int tileId;
+    private String tileValue; // "RED_10" 등
+    
+    private double x;
+    private double y;
+    private int zIndex;
+    private Long setId; // 클라이언트가 자석 효과로 붙여놓은 그룹 ID
 
-    @Column(columnDefinition = "TEXT")
-    private String handTiles;
-
-    @Builder.Default
-    private boolean hasMelded = false;
+    public void setGame(RummikubGame game) {
+        this.game = game;
+    }
 }

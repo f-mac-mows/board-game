@@ -1,10 +1,12 @@
-package mows.board.game.rummikub;
+package mows.board.game.rummikub.repository;
 
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+
+import mows.board.game.rummikub.entity.RummikubGame;
 
 public interface RummikubGameRepository extends JpaRepository<RummikubGame, Long> {
 

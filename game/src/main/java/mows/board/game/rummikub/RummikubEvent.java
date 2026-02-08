@@ -16,5 +16,6 @@ public class RummikubEvent {
     private String sender;       // 액션을 취한 유저
     private Object data;         // RummikubGameResponse 또는 특정 메시지
     private String nextTurn;     // 다음 턴 유저 닉네임
+    private Long roomId;
     private Long remainingSeconds;
 }

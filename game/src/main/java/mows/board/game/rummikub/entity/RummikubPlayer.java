@@ -1,4 +1,4 @@
-package mows.board.game.rummikub;
+package mows.board.game.rummikub.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -13,13 +13,14 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 @Entity
-@Getter
+@Getter @Setter
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class RummikubTableSet {
+public class RummikubPlayer {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
@@ -27,8 +28,11 @@ public class RummikubTableSet {
     @JoinColumn(name = "game_id")
     private RummikubGame game;
 
-    @Column(columnDefinition = "TEXT")
-    private String tiles;       // 이 세트에 포함된 타일 목록 (JSON 형태)
+    private String nickname; // 유저 식별 및 표시용
 
-    private int setOrder;       // 바닥에서 보여줄 순서 (정렬용)
+    @Column(columnDefinition = "TEXT")
+    private String handTiles;
+
+    @Builder.Default
+    private boolean hasMelded = false;
 }

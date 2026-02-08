@@ -124,6 +124,19 @@ CREATE TABLE rummikub_player (
     has_melded BOOLEAN DEFAULT FALSE
 );
 
+CREATE TABLE rummikub_board_tile (
+    id BIGSERIAL PRIMARY KEY,
+    game_id BIGINT REFERENCES rummikub_game(id) ON DELETE CASCADE,
+    tile_value VARCHAR(20) NOT NULL,
+    x DOUBLE PRECISION NOT NULL,
+    y DOUBLE PRECISION NOT NULL,
+    z_index INTEGER DEFAULT 1,
+    set_id BIGINT NOT NULL, -- 클라이언트가 관리하는 뭉치 ID
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_rummikub_board_tile_game_id ON rummikub_board_tile(game_id);
+
 -- 1. 이메일 블랙리스트
 CREATE TABLE email_blacklist (
     id BIGSERIAL PRIMARY KEY,
@@ -187,14 +200,6 @@ CREATE TABLE user_achievement (
     is_rewarded BOOLEAN DEFAULT FALSE,
     -- 동일 유저가 동일 업적을 중복으로 가질 수 없도록 유니크 제약 조건 추가
     CONSTRAINT uq_user_achievement UNIQUE (user_id, achievement_id)
-);
-
--- 6. 루미큐브 테이블 세트 (바닥에 놓인 타일들)
-CREATE TABLE rummikub_table_set (
-    id BIGSERIAL PRIMARY KEY,
-    game_id BIGINT REFERENCES rummikub_game(id),
-    tiles TEXT,
-    set_order INTEGER
 );
 
 -- 7. 야추 스코어카드

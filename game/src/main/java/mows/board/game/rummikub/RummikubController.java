@@ -21,6 +21,8 @@ import mows.board.game.dto.ErrorResponse;
 import mows.board.game.entity.User;
 import mows.board.game.exception.GameException;
 import mows.board.game.repository.UserRepository;
+import mows.board.game.rummikub.entity.RummikubPlayer;
+import mows.board.game.rummikub.repository.RummikubPlayerRepository;
 import mows.board.game.type.GameErrorCode;
 
 @RestController
@@ -70,6 +72,18 @@ public class RummikubController {
     }
 
     /**
+     * 3-2. 배치 타일 이동 (그룹 드래그 대응)
+     */
+    @PostMapping("/{roomId}/move-batch")
+    public ResponseEntity<Void> moveBatch(@PathVariable Long roomId, 
+                                        @RequestBody RummikubBatchMoveRequest request,
+                                        @AuthenticationPrincipal String email) {
+        String nickname = userRepository.findByEmail(email).orElseThrow().getNickname();
+        rummikubService.recordBatchMove(roomId, nickname, request);
+        return ResponseEntity.ok().build();
+    }
+
+    /**
      * 4. 게임 상태 동기화 (새로고침 대응)
      */
     @GetMapping("/{roomId}/sync")
@@ -82,8 +96,7 @@ public class RummikubController {
         User user = userRepository.findByEmail(email).orElseThrow();
         RummikubPlayer player = playerRepository.findByGameIdAndNickname(roomId, user.getNickname())
                 .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND));
-        
-        // RummikubService의 deserializeTiles를 사용하기 위해 public 혹은 static 처리 필요
+                                                      
         response.put("myHand", rummikubService.deserializeTiles(player.getHandTiles()));
 
         // 3. 타이머 정보 (Redis)
@@ -94,7 +107,7 @@ public class RummikubController {
     }
 
     /**
-     * 5. 야추와 동일한 에러 핸들러
+     * 5. 에러 핸들러
      */
     @MessageExceptionHandler
     public void handleMessageException(Exception e, StompHeaderAccessor accessor) {
