@@ -1,5 +1,6 @@
 package mows.board.game.rummikub.entity;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -26,13 +27,20 @@ public class RummikubBoardTile {
     @JoinColumn(name = "game_id")
     private RummikubGame game;
 
+    @Column(name = "tile_id")
     private int tileId;
+
+    @Column(name = "tile_value")
     private String tileValue; // "RED_10" 등
     
     private double x;
     private double y;
+
+    @Column(name = "z_index")
     private int zIndex;
-    private Long setId; // 클라이언트가 자석 효과로 붙여놓은 그룹 ID
+
+    @Column(name = "set_id")
+    private Integer setId; // 클라이언트가 자석 효과로 붙여놓은 그룹 ID
 
     public void setGame(RummikubGame game) {
         this.game = game;

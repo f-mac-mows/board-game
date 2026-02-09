@@ -95,7 +95,9 @@ public class RummikubService implements GameEngine {
     private void startTurnTimer(Long roomId, RummikubGame game) {
         // [수정] 턴 시작 시점의 바닥 상태(좌표 포함)를 Redis에 저장
         List<RummikubBoardTile> currentBoard = boardTileRepository.findByGameId(game.getId());
-        redisTemplate.opsForValue().set(SNAPSHOT_KEY + roomId, serialize(currentBoard), 20, TimeUnit.MINUTES);
+        List<RummikubBoardTileRequest> boardDtos = convertToDtos(currentBoard);
+
+        redisTemplate.opsForValue().set(SNAPSHOT_KEY + roomId, serialize(boardDtos), 20, TimeUnit.MINUTES);
         redisTemplate.opsForValue().set(TIMER_KEY + roomId, "running", 9999, TimeUnit.SECONDS);
     }
 
@@ -129,7 +131,7 @@ public class RummikubService implements GameEngine {
 
         // [에러 1 해결] 타입을 명시적으로 지정하여 Collector 에러 방지
         List<RummikubBoardTileRequest> tilesFromReq = request.getBoardTiles();
-        Map<Long, List<RummikubBoardTileRequest>> groupedRequests = tilesFromReq.stream()
+        Map<Integer, List<RummikubBoardTileRequest>> groupedRequests = tilesFromReq.stream()
                 .collect(Collectors.groupingBy(RummikubBoardTileRequest::getSetId));
 
         // 검증용 Entity 변환
@@ -273,6 +275,7 @@ public class RummikubService implements GameEngine {
         
         // [수정] 좌표 기반 바닥 타일 조회
         List<RummikubBoardTile> tableTiles = boardTileRepository.findByGameId(game.getId());
+        List<RummikubBoardTileRequest> tableDtos = convertToDtos(tableTiles);
 
         List<Map<String, Object>> playersInfo = game.getPlayers().stream().map(p -> {
             Map<String, Object> pMap = new HashMap<>();
@@ -282,7 +285,7 @@ public class RummikubService implements GameEngine {
             return pMap;
         }).toList();
 
-        syncData.put("table", tableTiles);
+        syncData.put("table", tableDtos);
         syncData.put("players", playersInfo);
         syncData.put("currentTurn", game.getCurrentTurnNickname());
         syncData.put("status", game.getStatus());
@@ -334,7 +337,7 @@ public class RummikubService implements GameEngine {
     private void saveRummikubLog(RummikubGame game, String nickname, LogAction action, Integer tileId, List<Integer> tileIds, String memo) {
         // 1. 현재 DB에 저장된(방금 sync된) 바닥 상태를 가져와 스냅샷 생성
         List<RummikubBoardTile> currentBoard = boardTileRepository.findByGameId(game.getId());
-        String snapshot = serialize(currentBoard);
+        String snapshot = serialize(convertToDtos(currentBoard));
 
         // 2. 로그 빌드 및 저장
         RummikubGameLog log = RummikubGameLog.builder()
@@ -439,10 +442,11 @@ public class RummikubService implements GameEngine {
         
         // 바닥 타일 정보를 포함하여 전송 (프론트에서 즉시 동기화 가능하도록)
         List<RummikubBoardTile> tableTiles = boardTileRepository.findByGameId(game.getId());
+        List<RummikubBoardTileRequest> tableDtos = convertToDtos(tableTiles);
 
         // 프론트엔드 RummikubGameEvent.data 필드에 들어갈 내용
         Map<String, Object> dataMap = new HashMap<>();
-        dataMap.put("boardTiles", tableTiles);
+        dataMap.put("boardTiles", tableDtos);
         dataMap.put("nextTurn", game.getCurrentTurnNickname());
         
         // RummikubEvent 객체 생성
@@ -495,5 +499,24 @@ public class RummikubService implements GameEngine {
                 .gameId(game.getId())
                 .finalScores(scores)
                 .build();
+    }
+
+    /**
+     * [추가] 엔티티 리스트를 직렬화 가능한 DTO로 변환하는 유틸리티 메서드
+     * Hibernate Proxy 에러를 원천 차단합니다.
+     */
+    private List<RummikubBoardTileRequest> convertToDtos(List<RummikubBoardTile> entities) {
+        return entities.stream()
+                .map(t -> {
+                    RummikubBoardTileRequest dto = new RummikubBoardTileRequest();
+                    dto.setTileId(t.getTileId());
+                    dto.setTileValue(t.getTileValue());
+                    dto.setX(t.getX());
+                    dto.setY(t.getY());
+                    dto.setZIndex(t.getZIndex());
+                    dto.setSetId(t.getSetId());
+                    return dto;
+                })
+                .collect(Collectors.toList());
     }
 }

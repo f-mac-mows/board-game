@@ -17,7 +17,7 @@ public class RummikubBoardTileRequest {
     private double x;
     private double y;
     private int zIndex;
-    private Long setId; // 클라이언트에서 생성한 그룹 ID (자석 효과 뭉치)
+    private Integer setId; // 클라이언트에서 생성한 그룹 ID (자석 효과 뭉치)
 
     // Entity 변환 편의 메서드
     public RummikubBoardTile toEntity(RummikubGame game) {

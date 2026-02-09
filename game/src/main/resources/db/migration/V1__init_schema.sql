@@ -127,11 +127,12 @@ CREATE TABLE rummikub_player (
 CREATE TABLE rummikub_board_tile (
     id BIGSERIAL PRIMARY KEY,
     game_id BIGINT REFERENCES rummikub_game(id) ON DELETE CASCADE,
+    tile_id INTEGER NOT NULL,
     tile_value VARCHAR(20) NOT NULL,
     x DOUBLE PRECISION NOT NULL,
     y DOUBLE PRECISION NOT NULL,
     z_index INTEGER DEFAULT 1,
-    set_id BIGINT NOT NULL, -- 클라이언트가 관리하는 뭉치 ID
+    set_id INTEGER DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
