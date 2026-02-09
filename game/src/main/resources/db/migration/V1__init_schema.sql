@@ -131,8 +131,7 @@ CREATE TABLE rummikub_board_tile (
     tile_value VARCHAR(20) NOT NULL,
     x DOUBLE PRECISION NOT NULL,
     y DOUBLE PRECISION NOT NULL,
-    z_index INTEGER DEFAULT 1,
-    set_id INTEGER DEFAULT 0,
+    set_id BIGINT DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 

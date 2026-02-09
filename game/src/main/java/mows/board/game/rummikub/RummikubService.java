@@ -131,7 +131,7 @@ public class RummikubService implements GameEngine {
 
         // [에러 1 해결] 타입을 명시적으로 지정하여 Collector 에러 방지
         List<RummikubBoardTileRequest> tilesFromReq = request.getBoardTiles();
-        Map<Integer, List<RummikubBoardTileRequest>> groupedRequests = tilesFromReq.stream()
+        Map<Long, List<RummikubBoardTileRequest>> groupedRequests = tilesFromReq.stream()
                 .collect(Collectors.groupingBy(RummikubBoardTileRequest::getSetId));
 
         // 검증용 Entity 변환
@@ -513,7 +513,6 @@ public class RummikubService implements GameEngine {
                     dto.setTileValue(t.getTileValue());
                     dto.setX(t.getX());
                     dto.setY(t.getY());
-                    dto.setZIndex(t.getZIndex());
                     dto.setSetId(t.getSetId());
                     return dto;
                 })

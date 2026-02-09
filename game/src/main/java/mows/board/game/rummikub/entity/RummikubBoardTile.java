@@ -36,11 +36,8 @@ public class RummikubBoardTile {
     private double x;
     private double y;
 
-    @Column(name = "z_index")
-    private int zIndex;
-
     @Column(name = "set_id")
-    private Integer setId; // 클라이언트가 자석 효과로 붙여놓은 그룹 ID
+    private Long setId; // 클라이언트가 자석 효과로 붙여놓은 그룹 ID
 
     public void setGame(RummikubGame game) {
         this.game = game;
