@@ -138,46 +138,59 @@ public class RummikubService implements GameEngine {
             throw new GameException(GameErrorCode.BAD_REQUEST, "당신의 턴이 아닙니다.");
         }
 
-        // 2. 🔥 타일 무결성 검증 (핵심)
-        // 서버의 기존 상태와 클라이언트의 제출 상태를 비교하여 타일 복제/삭제를 차단합니다.
+        // 2. 플레이어 및 데이터 준비
+        RummikubPlayer player = playerRepository.findByGameIdAndNickname(game.getId(), request.getNickname())
+                .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND));
+
+        // [서버 기준 데이터 추출]
+        List<RummikubTile> serverOriginalHand = deserializeTiles(player.getHandTiles());
+        List<RummikubBoardTile> serverOriginalBoard = boardTileRepository.findByGameId(game.getId());
+        
+        // 클라이언트가 제출한 전체 바닥 타일 ID 셋
+        Set<Integer> submittedTileIds = request.getBoardTiles().stream()
+                .map(RummikubBoardTileRequest::getTileId)
+                .collect(Collectors.toSet());
+
+        // 3. 🔥 핵심 로직: 서버 기준으로 새로운 손패 계산
+        // "기존 내 손패 중에, 제출된 보드판 리스트에 포함된 타일은 제거한다."
+        List<RummikubTile> calculatedNewHand = serverOriginalHand.stream()
+                .filter(tile -> !submittedTileIds.contains(tile.getId()))
+                .collect(Collectors.toList());
+
+        // 4. 무결성 검증 (강화형)
+        // (서버 Hand + 서버 Board)의 ID 집합과 (클라이언트 Hand + 클라이언트 Board)의 ID 집합이 일치하는지 확인
         validateTileIntegrityStrict(game, request);
 
-        // 3. 그룹화 및 엔티티 변환 (Validator용)
+        // 5. 룰 검증 (Validator)
         List<RummikubBoardTile> boardEntities = request.getBoardTiles().stream()
                 .map(req -> req.toEntity(game))
                 .toList();
 
-        // 4. 룰 검증 (Validator 호출)
         if (!validator.validateTable(boardEntities)) {
-            throw new GameException(GameErrorCode.INVALID_COMBINATION, "유효하지 않은 타일 조합이 포함되어 있습니다.");
+            throw new GameException(GameErrorCode.INVALID_COMBINATION, "유효하지 않은 타일 조합입니다.");
         }
 
-        RummikubPlayer player = playerRepository.findByGameIdAndNickname(game.getId(), request.getNickname())
-                .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND));
-
-        // 5. 첫 등록(Initial Meld) 30점 검증
+        // 6. 첫 등록(Initial Meld) 30점 검증
         if (!player.isHasMelded()) {
-            // 기존 바닥 타일 ID 셋 추출 (이미 깔려있던 것 제외하고 점수 계산하기 위함)
-            Set<Integer> existingBoardTileIds = boardTileRepository.findByGameId(game.getId()).stream()
+            Set<Integer> originalBoardIds = serverOriginalBoard.stream()
                     .map(RummikubBoardTile::getTileId)
                     .collect(Collectors.toSet());
 
-            if (!validator.validateInitialMeld(boardEntities, existingBoardTileIds)) {
+            if (!validator.validateInitialMeld(boardEntities, originalBoardIds)) {
                 throw new GameException(GameErrorCode.INSUFFICIENT_SCORE, "첫 등록은 30점 이상이어야 합니다.");
             }
-            saveRummikubLog(game, player.getNickname(), LogAction.INITIAL_MELD, null, null, "첫 등록 성공");
             player.setHasMelded(true);
         }
 
-        // 6. DB 반영 (기존 바닥 삭제 후 새 바닥 저장)
+        // 7. DB 최종 반영
+        // 클라이언트의 newHand를 쓰지 않고, 서버가 계산한 calculatedNewHand를 저장합니다.
         syncBoardTiles(game, request.getBoardTiles());
-        player.setHandTiles(serialize(request.getNewHand()));
+        player.setHandTiles(serialize(calculatedNewHand)); 
         
-        // Redis 스냅샷 제거 (정상 제출 시 롤백 데이터 필요 없음)
         redisTemplate.delete(SNAPSHOT_KEY + roomId);
 
-        // 7. 게임 종료 체크 및 턴 종료
-        if (request.getNewHand().isEmpty()) {
+        // 8. 종료 및 턴 교체
+        if (calculatedNewHand.isEmpty()) {
             processGameEnd(game, player);
         } else {
             completeTurn(game, RummikubEvent.EventType.TURN_CHANGED, request.getNickname());
