@@ -126,61 +126,51 @@ public class RummikubService implements GameEngine {
     public void submitTurn(Long roomId, RummikubSubmitRequest request) {
         RummikubGame game = gameRepository.findGameDetail(roomId)
                 .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND));
-        
-        validateTileIntegrity(game, request);
 
-        // [에러 1 해결] 타입을 명시적으로 지정하여 Collector 에러 방지
-        List<RummikubBoardTileRequest> tilesFromReq = request.getBoardTiles();
-        Map<Long, List<RummikubBoardTileRequest>> groupedRequests = tilesFromReq.stream()
-                .collect(Collectors.groupingBy(RummikubBoardTileRequest::getSetId));
+        // 1. 턴 권한 확인
+        if (!game.getCurrentTurnNickname().equals(request.getNickname())) {
+            throw new GameException(GameErrorCode.BAD_REQUEST, "당신의 턴이 아닙니다.");
+        }
 
-        // 검증용 Entity 변환
-        List<List<RummikubBoardTile>> validationSets = groupedRequests.values().stream()
-                .map(list -> list.stream().map(req -> req.toEntity(game)).collect(Collectors.toList()))
-                .collect(Collectors.toList());
+        // 2. 🔥 타일 무결성 검증 (핵심)
+        // 서버의 기존 상태와 클라이언트의 제출 상태를 비교하여 타일 복제/삭제를 차단합니다.
+        validateTileIntegrityStrict(game, request);
 
-        if (!validator.validateTable(validationSets)) {
-            throw new GameException(GameErrorCode.INVALID_COMBINATION);
+        // 3. 그룹화 및 엔티티 변환 (Validator용)
+        List<RummikubBoardTile> boardEntities = request.getBoardTiles().stream()
+                .map(req -> req.toEntity(game))
+                .toList();
+
+        // 4. 룰 검증 (Validator 호출)
+        if (!validator.validateTable(boardEntities)) {
+            throw new GameException(GameErrorCode.INVALID_COMBINATION, "유효하지 않은 타일 조합이 포함되어 있습니다.");
         }
 
         RummikubPlayer player = playerRepository.findByGameIdAndNickname(game.getId(), request.getNickname())
                 .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND));
 
+        // 5. 첫 등록(Initial Meld) 30점 검증
         if (!player.isHasMelded()) {
-            int totalMeldScore = 0;
-            
-            for (List<RummikubBoardTile> boardSet : validationSets) {
-                // 1. 엔티티를 계산용 타일 객체로 변환 (ID와 숫자 정보 유지)
-                List<RummikubTile> tiles = boardSet.stream()
-                        .map(bt -> RummikubTile.builder()
-                                .id(bt.getTileId())
-                                .number(parseNumberFromValue(bt.getTileValue())) // "RED_10" -> 10
-                                .build())
-                        .toList();
-                
-                // 2. 계산기 호출
-                totalMeldScore += RummikubCalculator.calculateSetScore(tiles);
-            }
+            // 기존 바닥 타일 ID 셋 추출 (이미 깔려있던 것 제외하고 점수 계산하기 위함)
+            Set<Integer> existingBoardTileIds = boardTileRepository.findByGameId(game.getId()).stream()
+                    .map(RummikubBoardTile::getTileId)
+                    .collect(Collectors.toSet());
 
-            if (totalMeldScore < 30) {
-                throw new GameException(GameErrorCode.INSUFFICIENT_SCORE);
+            if (!validator.validateInitialMeld(boardEntities, existingBoardTileIds)) {
+                throw new GameException(GameErrorCode.INSUFFICIENT_SCORE, "첫 등록은 30점 이상이어야 합니다.");
             }
-            saveRummikubLog(game, player.getNickname(), LogAction.INITIAL_MELD, null, null, "첫 등록을 성공했습니다.");
+            saveRummikubLog(game, player.getNickname(), LogAction.INITIAL_MELD, null, null, "첫 등록 성공");
             player.setHasMelded(true);
         }
 
-        // [에러 2 해결] 정확한 리스트 타입을 인자로 전달
+        // 6. DB 반영 (기존 바닥 삭제 후 새 바닥 저장)
         syncBoardTiles(game, request.getBoardTiles());
-        
         player.setHandTiles(serialize(request.getNewHand()));
+        
+        // Redis 스냅샷 제거 (정상 제출 시 롤백 데이터 필요 없음)
         redisTemplate.delete(SNAPSHOT_KEY + roomId);
 
-        List<Integer> submittedTileIds = request.getBoardTiles().stream()
-            .map(RummikubBoardTileRequest::getTileId)
-            .toList();
-    
-        saveRummikubLog(game, request.getNickname(), LogAction.TURN_SUBMIT, null, submittedTileIds, "타일 배치를 완료했습니다.");
-
+        // 7. 게임 종료 체크 및 턴 종료
         if (request.getNewHand().isEmpty()) {
             processGameEnd(game, player);
         } else {
@@ -312,25 +302,47 @@ public class RummikubService implements GameEngine {
         catch (Exception e) { return new ArrayList<>(); }
     }
 
-    // [에러 3 해결] RummikubTile은 getId()를 사용해야 함
-    private void validateTileIntegrity(RummikubGame game, RummikubSubmitRequest request) {
-        Set<Integer> beforeIds = new HashSet<>();
-        boardTileRepository.findByGameId(game.getId()).forEach(t -> beforeIds.add(t.getTileId()));
+    /**
+     * 🔥 초강력 타일 무결성 검증
+     * 서버 DB에 저장된 타일 리스트와 클라이언트가 보낸 리스트의 ID 구성을 전수 조사합니다.
+     */
+    private void validateTileIntegrityStrict(RummikubGame game, RummikubSubmitRequest request) {
+        // A. 서버 측 기준 (Source of Truth)
+        Set<Integer> serverSideIds = new HashSet<>();
         
+        // 1. 현재 바닥에 깔린 타일들
+        boardTileRepository.findByGameId(game.getId())
+                .forEach(t -> serverSideIds.add(t.getTileId()));
+        
+        // 2. 플레이어가 가지고 있던 손패 타일들
         RummikubPlayer player = playerRepository.findByGameIdAndNickname(game.getId(), request.getNickname())
                 .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND));
+        deserializeTiles(player.getHandTiles())
+                .forEach(t -> serverSideIds.add(t.getId()));
+
+        // B. 클라이언트 측 기준 (Submitted Data)
+        Set<Integer> clientSideIds = new HashSet<>();
         
-        // deserializeTiles가 반환하는 것은 List<RummikubTile> 임을 명시
-        List<RummikubTile> currentHand = deserializeTiles(player.getHandTiles());
-        currentHand.forEach(t -> beforeIds.add(t.getId())); // getTileId()가 아니라 getId()
+        // 1. 제출한 바닥 타일들
+        request.getBoardTiles().forEach(t -> clientSideIds.add(t.getTileId()));
+        
+        // 2. 남았다고 주장하는 손패 타일들
+        request.getNewHand().forEach(t -> clientSideIds.add(t.getId()));
 
-        Set<Integer> afterIds = new HashSet<>();
-        request.getBoardTiles().forEach(t -> afterIds.add(t.getTileId()));
-        request.getNewHand().forEach(t -> afterIds.add(t.getId())); // RummikubTile의 getId()
-
-        if (!beforeIds.equals(afterIds)) {
-            throw new GameException(GameErrorCode.BAD_REQUEST, "타일 무결성 오류");
+        // C. 정밀 비교
+        // 1. ID 집합의 크기가 같은가? (개수 조작 방지)
+        if (serverSideIds.size() != clientSideIds.size()) {
+            throw new GameException(GameErrorCode.BAD_REQUEST, "타일 개수가 일치하지 않습니다. (조작 의심)");
         }
+
+        // 2. ID 구성 요소가 완벽히 일치하는가? (타일 교체 방지)
+        if (!serverSideIds.equals(clientSideIds)) {
+            throw new GameException(GameErrorCode.BAD_REQUEST, "보유하지 않은 타일이 포함되어 있습니다. (조작 의심)");
+        }
+        
+        // Tip: 만약 같은 숫자/색깔 타일이 여러 개일 수 있는 경우(루미큐브는 세트당 2개씩 존재), 
+        // Set이 아니라 List로 정렬 후 비교하거나 Map<ID, Count>를 사용해야 합니다. 
+        // 하지만 고유 ID(tileId)를 부여한 구조라면 Set 비교로 충분합니다.
     }
 
     /**
@@ -362,6 +374,7 @@ public class RummikubService implements GameEngine {
      */
     @Transactional
     protected void processGameEnd(RummikubGame game, RummikubPlayer winnerPlayer) {
+
         // 1. 승자 및 상태 결정
         String winnerNickname = (winnerPlayer != null) ? winnerPlayer.getNickname() : "DRAW";
         game.setStatus(GameStatus.FINISHED);
@@ -428,10 +441,11 @@ public class RummikubService implements GameEngine {
         // 8. Redis 정리
         redisTemplate.delete(SNAPSHOT_KEY + room.getId());
         redisTemplate.delete(TIMER_KEY + room.getId());
-
+        
         // 9. 결과 브로드캐스트
         for (RummikubPlayer player : game.getPlayers()) {
-            messagingTemplate.convertAndSendToUser(player.getNickname(), "/queue/game", 
+            User user = userRepository.findByNickname(player.getNickname()).orElseThrow();
+            messagingTemplate.convertAndSendToUser(user.getEmail(), "/queue/game", 
                 RummikubEvent.builder()
                     .type(RummikubEvent.EventType.GAME_OVER)
                     .data(buildResultResponse(game, winnerNickname))
@@ -455,6 +469,9 @@ public class RummikubService implements GameEngine {
 
         // 2. 각 접속 유저별로 맞춤형 데이터 전송
         for (RummikubPlayer player : game.getPlayers()) {
+            User user = userRepository.findByNickname(player.getNickname())
+                .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND));
+
             RummikubStatusResponse status = RummikubStatusResponse.builder()
                     .boardTiles(tableDtos)
                     .myHand(deserializeTiles(player.getHandTiles())) // 본인 손패 포함!
@@ -473,7 +490,7 @@ public class RummikubService implements GameEngine {
                     .build();
 
             // 공통 토픽이 아닌 유저별 큐로 전송하여 본인 손패를 안전하게 전달
-            messagingTemplate.convertAndSendToUser(player.getNickname(), "/queue/game", event);
+            messagingTemplate.convertAndSendToUser(user.getEmail(), "/queue/game", event);
         }
     }
 
@@ -486,14 +503,6 @@ public class RummikubService implements GameEngine {
                 .filter(log -> log instanceof RummikubGameLog)
                 .map(log -> RummikubGameLogResponse.from((RummikubGameLog) log))
                 .toList();
-    }
-
-    // 문자열 파싱 헬퍼
-    private int parseNumberFromValue(String tileValue) {
-        if ("JOKER".equals(tileValue)) return 0;
-        try {
-            return Integer.parseInt(tileValue.split("_")[1]);
-        } catch (Exception e) { return 0; }
     }
 
     private RummikubResultResponse buildResultResponse(RummikubGame game, String winnerNickname) {

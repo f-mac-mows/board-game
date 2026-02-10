@@ -27,9 +27,13 @@ import mows.board.game.dto.YachtEvent;
 import mows.board.game.entity.YachtGame;
 import mows.board.game.entity.YachtScoreCard;
 import mows.board.game.exception.GameException;
-import mows.board.game.repository.YachtGameLogRepository;
+import mows.board.game.repository.GameLogRepository;
+import mows.board.game.repository.GameRoomRepository;
+import mows.board.game.repository.UserRepository;
 import mows.board.game.repository.YachtGameRepository;
 import mows.board.game.repository.YachtScoreCardRepository;
+import mows.board.game.service.GameHistoryService;
+import mows.board.game.service.GameService;
 import mows.board.game.service.YachtService;
 import mows.board.game.type.GameStatus;
 import mows.board.game.type.YachtCategory;
@@ -41,9 +45,20 @@ public class YachtServiceTest {
     @InjectMocks
     private YachtService yachtService;
 
+    @ExtendWith(MockitoExtension.class)
+
     @Mock private YachtGameRepository yachtGameRepository;
     @Mock private YachtScoreCardRepository scoreCardRepository;
-    @Mock private YachtGameLogRepository logRepository;
+    
+    // 🔥 수정: YachtGameLogRepository -> GameLogRepository
+    @Mock private GameLogRepository logRepository; 
+    
+    // 🔥 추가: 서비스에서 사용하는 다른 의존성들도 Mock이 필요할 수 있습니다.
+    @Mock private GameRoomRepository gameRoomRepository;
+    @Mock private UserRepository userRepository;
+    @Mock private GameService gameService;
+    @Mock private GameHistoryService gameHistoryService;
+
     @Mock private RedisTemplate<String, Object> redisTemplate;
     @Mock private HashOperations<String, Object, Object> hashOperations;
     @Mock private ValueOperations<String, Object> valueOperations;
@@ -124,7 +139,7 @@ public class YachtServiceTest {
 
         // then
         assertEquals(0, card.getOnes()); // ONES가 0점으로 기입되었는지 확인
-        verify(messagingTemplate).convertAndSend(eq("/topic/game/" + gameId), any(YachtEvent.class));
+        verify(messagingTemplate).convertAndSend(eq("/topic/game/YACHT/" + gameId), any(YachtEvent.class));
     }
 
     @Test
