@@ -122,7 +122,7 @@ CREATE TABLE rummikub_player (
     nickname VARCHAR(50),
     hand_tiles TEXT,
     has_melded BOOLEAN DEFAULT FALSE,
-    turnOrder INTEGER
+    turn_order INTEGER
 );
 
 CREATE TABLE rummikub_board_tile (
