@@ -35,4 +35,6 @@ public class RummikubPlayer {
 
     @Builder.Default
     private boolean hasMelded = false;
+
+    private int turnOrder;
 }

@@ -25,9 +25,7 @@ public class RummikubValidator {
     }
 
     /**
-     * 🔥 [추가] 첫 등록(Initial Meld) 30점 검증
-     * @param allTiles 현재 제출된 전체 바닥 타일
-     * @param existingBoardTileIds 제출 전 이미 바닥에 존재했던 타일 ID 목록
+     * 첫 등록(Initial Meld) 30점 검증
      */
     public boolean validateInitialMeld(List<RummikubBoardTile> allTiles, Set<Integer> existingBoardTileIds) {
         Map<Long, List<RummikubBoardTile>> groupedSets = allTiles.stream()
@@ -36,14 +34,14 @@ public class RummikubValidator {
         int newMeldScore = 0;
 
         for (List<RummikubBoardTile> set : groupedSets.values()) {
-            // 해당 세트에 '새로 내려놓은 타일(기존 바닥에 없던 것)'이 하나라도 포함되어 있는지 확인
             boolean hasNewTile = set.stream()
                     .anyMatch(tile -> !existingBoardTileIds.contains(tile.getTileId()));
 
             if (hasNewTile) {
-                // 이 세트 자체가 유효한지 확인 후 점수 합산
-                if (!isValidSet(set)) return false;
-                newMeldScore += calculateSetScore(set);
+                // 파싱된 데이터를 재사용하기 위해 직접 넘겨줌
+                List<ParsedTile> parsed = parseAndSort(set);
+                if (!isValidParsedSet(parsed)) return false;
+                newMeldScore += calculateParsedSetScore(parsed);
             }
         }
 
@@ -51,25 +49,21 @@ public class RummikubValidator {
     }
 
     public boolean isValidSet(List<RummikubBoardTile> set) {
-        if (set.size() < 3) return false;
-
-        List<ParsedTile> sortedParsedTiles = set.stream()
-                .sorted(Comparator.comparingDouble(RummikubBoardTile::getX))
-                .map(t -> ParsedTile.from(t.getTileValue()))
-                .toList();
-
-        return isValidGroup(sortedParsedTiles) || isValidRun(sortedParsedTiles);
+        return isValidParsedSet(parseAndSort(set));
     }
 
     /**
-     * 세트 점수 계산 (조커 포함)
+     * 내부 로직용: 이미 파싱/정렬된 리스트로 검증
      */
-    private int calculateSetScore(List<RummikubBoardTile> set) {
-        List<ParsedTile> parsed = set.stream()
-                .sorted(Comparator.comparingDouble(RummikubBoardTile::getX))
-                .map(t -> ParsedTile.from(t.getTileValue()))
-                .toList();
+    private boolean isValidParsedSet(List<ParsedTile> parsed) {
+        if (parsed.size() < 3) return false;
+        return isValidGroup(parsed) || isValidRun(parsed);
+    }
 
+    /**
+     * 세트 점수 계산 (이미 파싱된 데이터 사용)
+     */
+    private int calculateParsedSetScore(List<ParsedTile> parsed) {
         if (isValidGroup(parsed)) {
             ParsedTile nonJoker = parsed.stream().filter(t -> !t.isJoker()).findFirst().orElseThrow();
             return nonJoker.getNumber() * parsed.size();
@@ -92,11 +86,10 @@ public class RummikubValidator {
         if (firstNonJokerNum == -1) return 0;
 
         int startNum = firstNonJokerNum - firstNonJokerIdx;
-        int sum = 0;
-        for (int i = 0; i < parsed.size(); i++) {
-            sum += (startNum + i);
-        }
-        return sum;
+        int endNum = startNum + parsed.size() - 1;
+        
+        // 등차수열의 합: (첫항 + 끝항) * 항수 / 2
+        return (startNum + endNum) * parsed.size() / 2;
     }
 
     private boolean isValidGroup(List<ParsedTile> set) {
@@ -118,6 +111,7 @@ public class RummikubValidator {
         String color = nonJokers.get(0).getColor();
         if (!nonJokers.stream().allMatch(t -> t.getColor().equals(color))) return false;
 
+        // 조커 포함 연속성 검증
         for (int i = 0; i < set.size() - 1; i++) {
             for (int j = i + 1; j < set.size(); j++) {
                 ParsedTile current = set.get(i);
@@ -145,5 +139,15 @@ public class RummikubValidator {
         int startNum = firstNonJokerNum - firstNonJokerIdx;
         int endNum = startNum + sortedSet.size() - 1;
         return startNum >= 1 && endNum <= 13;
+    }
+
+    /**
+     * 공통 로직: 정렬 및 파싱
+     */
+    private List<ParsedTile> parseAndSort(List<RummikubBoardTile> set) {
+        return set.stream()
+                .sorted(Comparator.comparingDouble(RummikubBoardTile::getX))
+                .map(t -> ParsedTile.from(t.getTileValue()))
+                .collect(Collectors.toList());
     }
 }

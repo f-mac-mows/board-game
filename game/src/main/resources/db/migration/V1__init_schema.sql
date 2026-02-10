@@ -121,7 +121,8 @@ CREATE TABLE rummikub_player (
     game_id BIGINT REFERENCES rummikub_game(id),
     nickname VARCHAR(50),
     hand_tiles TEXT,
-    has_melded BOOLEAN DEFAULT FALSE
+    has_melded BOOLEAN DEFAULT FALSE,
+    turnOrder INTEGER
 );
 
 CREATE TABLE rummikub_board_tile (

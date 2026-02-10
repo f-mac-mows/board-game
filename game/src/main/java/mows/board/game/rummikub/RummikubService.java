@@ -62,17 +62,22 @@ public class RummikubService implements GameEngine {
     @Override
     @Transactional
     public Long startGame(GameRoom room, List<String> participants) {
+        // 1. 참여자 리스트 복사 후 셔플
+        List<String> shuffled = new ArrayList<>(participants);
+        Collections.shuffle(shuffled);
         List<RummikubTile> totalPool = RummikubCalculator.generateInitialTiles();
         
         RummikubGame game = RummikubGame.builder()
                 .gameRoom(room)
-                .currentTurnNickname(participants.get(0))
+                .currentTurnNickname(shuffled.get(0))
                 .status(GameStatus.IN_PROGRESS)
                 .build();
         
-        for (String nickname : participants) {
+        for (int i = 0; i < shuffled.size(); i++) {
+
+            String nickname = shuffled.get(i);
             List<RummikubTile> hand = new ArrayList<>();
-            for (int i = 0; i < 14; i++) {
+            for (int j = 0; j < 14; j++) {
                 hand.add(totalPool.remove(0));
             }
             
@@ -81,6 +86,7 @@ public class RummikubService implements GameEngine {
                     .nickname(nickname)
                     .handTiles(serialize(hand))
                     .hasMelded(false)
+                    .turnOrder(i)
                     .build();
             game.getPlayers().add(player);
         }
@@ -255,9 +261,24 @@ public class RummikubService implements GameEngine {
     }
 
     private void passTurn(RummikubGame game) {
-        List<String> players = game.getPlayers().stream().map(RummikubPlayer::getNickname).toList();
-        int nextIdx = (players.indexOf(game.getCurrentTurnNickname()) + 1) % players.size();
-        game.setCurrentTurnNickname(players.get(nextIdx));
+        // 1. 현재 턴인 플레이어 찾기
+        RummikubPlayer currentPlayer = game.getPlayers().stream()
+                .filter(p -> p.getNickname().equals(game.getCurrentTurnNickname()))
+                .findFirst()
+                .orElse(null);
+
+        if (currentPlayer == null) return;
+
+        // 2. 다음 turnOrder 계산
+        int nextOrder = (currentPlayer.getTurnOrder() + 1) % game.getPlayers().size();
+
+        // 3. 해당 turnOrder를 가진 플레이어의 닉네임을 찾아서 세팅
+        RummikubPlayer nextPlayer = game.getPlayers().stream()
+                .filter(p -> p.getTurnOrder() == nextOrder)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("다음 순서의 플레이어를 찾을 수 없습니다."));
+
+        game.setCurrentTurnNickname(nextPlayer.getNickname());
     }
 
     @Transactional(readOnly = true)
@@ -307,42 +328,28 @@ public class RummikubService implements GameEngine {
      * 서버 DB에 저장된 타일 리스트와 클라이언트가 보낸 리스트의 ID 구성을 전수 조사합니다.
      */
     private void validateTileIntegrityStrict(RummikubGame game, RummikubSubmitRequest request) {
-        // A. 서버 측 기준 (Source of Truth)
-        Set<Integer> serverSideIds = new HashSet<>();
+        // ID별 개수를 카운트하여 중복 타일 조작 차단
+        Map<Integer, Long> serverCounts = new HashMap<>();
         
-        // 1. 현재 바닥에 깔린 타일들
+        // 1. 서버 바닥 타일 카운트
         boardTileRepository.findByGameId(game.getId())
-                .forEach(t -> serverSideIds.add(t.getTileId()));
+                .forEach(t -> serverCounts.merge(t.getTileId(), 1L, Long::sum));
         
-        // 2. 플레이어가 가지고 있던 손패 타일들
+        // 2. 서버 플레이어 손패 카운트
         RummikubPlayer player = playerRepository.findByGameIdAndNickname(game.getId(), request.getNickname())
                 .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND));
         deserializeTiles(player.getHandTiles())
-                .forEach(t -> serverSideIds.add(t.getId()));
+                .forEach(t -> serverCounts.merge(t.getId(), 1L, Long::sum));
 
-        // B. 클라이언트 측 기준 (Submitted Data)
-        Set<Integer> clientSideIds = new HashSet<>();
-        
-        // 1. 제출한 바닥 타일들
-        request.getBoardTiles().forEach(t -> clientSideIds.add(t.getTileId()));
-        
-        // 2. 남았다고 주장하는 손패 타일들
-        request.getNewHand().forEach(t -> clientSideIds.add(t.getId()));
+        // 3. 클라이언트 제출 데이터 카운트
+        Map<Integer, Long> clientCounts = new HashMap<>();
+        request.getBoardTiles().forEach(t -> clientCounts.merge(t.getTileId(), 1L, Long::sum));
+        request.getNewHand().forEach(t -> clientCounts.merge(t.getId(), 1L, Long::sum));
 
-        // C. 정밀 비교
-        // 1. ID 집합의 크기가 같은가? (개수 조작 방지)
-        if (serverSideIds.size() != clientSideIds.size()) {
-            throw new GameException(GameErrorCode.BAD_REQUEST, "타일 개수가 일치하지 않습니다. (조작 의심)");
+        // 4. 전수 비교
+        if (!serverCounts.equals(clientCounts)) {
+            throw new GameException(GameErrorCode.BAD_REQUEST, "타일 구성이 서버 상태와 일치하지 않습니다.");
         }
-
-        // 2. ID 구성 요소가 완벽히 일치하는가? (타일 교체 방지)
-        if (!serverSideIds.equals(clientSideIds)) {
-            throw new GameException(GameErrorCode.BAD_REQUEST, "보유하지 않은 타일이 포함되어 있습니다. (조작 의심)");
-        }
-        
-        // Tip: 만약 같은 숫자/색깔 타일이 여러 개일 수 있는 경우(루미큐브는 세트당 2개씩 존재), 
-        // Set이 아니라 List로 정렬 후 비교하거나 Map<ID, Count>를 사용해야 합니다. 
-        // 하지만 고유 ID(tileId)를 부여한 구조라면 Set 비교로 충분합니다.
     }
 
     /**
