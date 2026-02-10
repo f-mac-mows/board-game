@@ -16,7 +16,7 @@ public interface RummikubBoardTileRepository extends JpaRepository<RummikubBoard
     List<RummikubBoardTile> findByGameId(Long gameId);
 
     // 턴 제출 시 기존 바닥 타일을 효율적으로 비우기 위함
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM RummikubBoardTile b WHERE b.game.id = :gameId")
     void deleteByGameId(@Param("gameId") Long gameId);
 
@@ -30,5 +30,5 @@ public interface RummikubBoardTileRepository extends JpaRepository<RummikubBoard
                             @Param("tileId") Integer tileId, 
                             @Param("x") Double x, 
                             @Param("y") Double y,
-                            @Param("setId") Integer setId);
+                            @Param("setId") Long setId);
 }

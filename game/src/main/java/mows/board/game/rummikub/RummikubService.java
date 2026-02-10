@@ -194,6 +194,7 @@ public class RummikubService implements GameEngine {
                 .map(req -> req.toEntity(game))
                 .toList();
         boardTileRepository.saveAll(entities);
+        boardTileRepository.flush();
     }
 
     /**
@@ -202,15 +203,16 @@ public class RummikubService implements GameEngine {
      */
     @Transactional
     public void recordTileMove(Long roomId, String nickname, RummikubMoveRequest move) {
-        // 실시간 드래그 중에는 DB 저장을 생략하고 전파만 하여 서버 부하를 줄입니다.
-        messagingTemplate.convertAndSend("/topic/game/RUMMIKUB/" + roomId, 
-            Map.of(
-                "type", "TILE_DRAG",
-                "nickname", nickname,
-                "tileId", move.getTileId(),
-                "x", move.getToX(),
-                "y", move.getToY()
-            ));
+        // DTO를 사용하여 가독성과 안정성 확보
+        RummikubDragResponse dragData = RummikubDragResponse.builder()
+                .nickname(nickname)
+                .tileId(move.getTileId())
+                .setId(move.getSetId()) // Long 타입
+                .x(move.getToX())
+                .y(move.getToY())
+                .build();
+
+        messagingTemplate.convertAndSend("/topic/game/RUMMIKUB/" + roomId, dragData);
     }
 
     /**
@@ -220,6 +222,11 @@ public class RummikubService implements GameEngine {
     public void recordBatchMove(Long roomId, String nickname, RummikubBatchMoveRequest request) {
         RummikubGame game = gameRepository.findGameDetail(roomId)
                 .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND));
+
+        RummikubBatchMoveResponse batchData = RummikubBatchMoveResponse.builder()
+            .nickname(nickname)
+            .updates(request.getUpdates())
+            .build();
 
         // 1. DB 일괄 업데이트
         for (RummikubMoveRequest move : request.getUpdates()) {
@@ -233,12 +240,7 @@ public class RummikubService implements GameEngine {
         }
 
         // 2. 다른 유저들에게 "그룹 이동" 사실 브로드캐스트
-        messagingTemplate.convertAndSend("/topic/game/RUMMIKUB/" + roomId, 
-            Map.of(
-                "type", "TILE_BATCH_DRAG",
-                "nickname", nickname,
-                "updates", request.getUpdates()
-            ));
+        messagingTemplate.convertAndSend("/topic/game/RUMMIKUB/" + roomId, batchData);
     }
 
     @Transactional
@@ -428,38 +430,51 @@ public class RummikubService implements GameEngine {
         redisTemplate.delete(TIMER_KEY + room.getId());
 
         // 9. 결과 브로드캐스트
-        messagingTemplate.convertAndSend("/topic/game/RUMMIKUB/" + room.getId(), 
-            RummikubEvent.builder()
-                .type(RummikubEvent.EventType.GAME_OVER)
-                .sender("SYSTEM")
-                .roomId(room.getId())
-                .data(buildResultResponse(game, winnerNickname))
-                .build());
+        for (RummikubPlayer player : game.getPlayers()) {
+            messagingTemplate.convertAndSendToUser(player.getNickname(), "/queue/game", 
+                RummikubEvent.builder()
+                    .type(RummikubEvent.EventType.GAME_OVER)
+                    .data(buildResultResponse(game, winnerNickname))
+                    .build());
+        }
     }
 
     private void broadcastGameState(RummikubGame game, RummikubEvent.EventType type, String sender) {
         Long ttl = redisTemplate.getExpire(TIMER_KEY + game.getGameRoom().getId(), TimeUnit.SECONDS);
-        
-        // 바닥 타일 정보를 포함하여 전송 (프론트에서 즉시 동기화 가능하도록)
-        List<RummikubBoardTile> tableTiles = boardTileRepository.findByGameId(game.getId());
-        List<RummikubBoardTileRequest> tableDtos = convertToDtos(tableTiles);
+        List<RummikubBoardTileRequest> tableDtos = convertToDtos(boardTileRepository.findByGameId(game.getId()));
+        List<RummikubTile> pool = deserializeTiles(game.getTilePool());
 
-        // 프론트엔드 RummikubGameEvent.data 필드에 들어갈 내용
-        Map<String, Object> dataMap = new HashMap<>();
-        dataMap.put("boardTiles", tableDtos);
-        dataMap.put("nextTurn", game.getCurrentTurnNickname());
-        
-        // RummikubEvent 객체 생성
-        RummikubEvent event = RummikubEvent.builder()
-                .type(type)
-                .sender(sender)
-                .roomId(game.getGameRoom().getId())
-                .remainingSeconds(ttl != null && ttl > 0 ? ttl : 0)
-                .nextTurn(game.getCurrentTurnNickname())
-                .data(dataMap) // data 필드 내부에 상세 정보 적재
-                .build();
+        // 1. 플레이어 공통 정보 생성
+        List<RummikubPlayerInfoDto> players = game.getPlayers().stream()
+            .map(p -> RummikubPlayerInfoDto.builder()
+                .nickname(p.getNickname())
+                .handCount(deserializeTiles(p.getHandTiles()).size())
+                .isHasMelded(p.isHasMelded())
+                .build())
+            .toList();
 
-        messagingTemplate.convertAndSend("/topic/game/RUMMIKUB/" + game.getGameRoom().getId(), event);
+        // 2. 각 접속 유저별로 맞춤형 데이터 전송
+        for (RummikubPlayer player : game.getPlayers()) {
+            RummikubStatusResponse status = RummikubStatusResponse.builder()
+                    .boardTiles(tableDtos)
+                    .myHand(deserializeTiles(player.getHandTiles())) // 본인 손패 포함!
+                    .nextTurn(game.getCurrentTurnNickname())
+                    .tilePoolCount(pool.size())
+                    .players(players)
+                    .build();
+
+            RummikubEvent event = RummikubEvent.builder()
+                    .type(type)
+                    .sender(sender)
+                    .roomId(game.getGameRoom().getId())
+                    .remainingSeconds(ttl != null && ttl > 0 ? ttl : 0)
+                    .nextTurn(game.getCurrentTurnNickname())
+                    .data(status) // Map 대신 DTO 주입
+                    .build();
+
+            // 공통 토픽이 아닌 유저별 큐로 전송하여 본인 손패를 안전하게 전달
+            messagingTemplate.convertAndSendToUser(player.getNickname(), "/queue/game", event);
+        }
     }
 
     @Transactional(readOnly = true)

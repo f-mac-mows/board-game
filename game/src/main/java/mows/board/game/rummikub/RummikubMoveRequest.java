@@ -9,5 +9,5 @@ public class RummikubMoveRequest {
     private Integer tileId;
     private Double toX;
     private Double toY;
-    private Integer setId;
+    private Long setId;
 }
