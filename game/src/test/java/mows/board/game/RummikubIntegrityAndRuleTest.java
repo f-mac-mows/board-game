@@ -108,4 +108,28 @@ class RummikubIntegrityAndRuleTest {
                 .setId(setId)
                 .build();
     }
+
+    @Test
+    @DisplayName("부정 등록 테스트: 남의 타일(10,11)에 내 타일(12)을 붙여 30점 넘기기 시도")
+    void testInvalidInitialMeldBorrowing() {
+        Set<Integer> existingIds = Set.of(1, 2); // 바닥 타일 ID
+        List<RummikubBoardTile> tiles = List.of(
+            createTile(1, "RED_10", 10, 10, 1L), // 기존
+            createTile(2, "RED_11", 20, 10, 1L), // 기존
+            createTile(100, "RED_12", 30, 10, 1L) // 신규
+        );
+        assertFalse(validator.validateInitialMeld(tiles, existingIds), "남의 타일을 빌려 30점을 채우면 안 됩니다.");
+    }
+
+    @Test
+    @DisplayName("조커 중복 테스트: 8-J-J-11")
+    void testDoubleJokerRun() {
+        List<RummikubBoardTile> run = List.of(
+            createTile(8, "BLUE_8", 10, 10, 1L),
+            createTile(999, "JOKER", 20, 10, 1L),
+            createTile(888, "JOKER", 30, 10, 1L),
+            createTile(11, "BLUE_11", 40, 10, 1L)
+        );
+        assertTrue(validator.validateTable(run), "조커 2개가 연속되어도 유효한 연속이어야 합니다.");
+    }
 }

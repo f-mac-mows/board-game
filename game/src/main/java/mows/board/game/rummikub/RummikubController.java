@@ -1,9 +1,7 @@
 package mows.board.game.rummikub;
 
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -18,11 +16,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import lombok.RequiredArgsConstructor;
 import mows.board.game.dto.ErrorResponse;
-import mows.board.game.entity.User;
 import mows.board.game.exception.GameException;
 import mows.board.game.repository.UserRepository;
-import mows.board.game.rummikub.entity.RummikubPlayer;
-import mows.board.game.rummikub.repository.RummikubPlayerRepository;
 import mows.board.game.type.GameErrorCode;
 
 @RestController
@@ -31,79 +26,74 @@ import mows.board.game.type.GameErrorCode;
 public class RummikubController {
     private final RummikubService rummikubService;
     private final UserRepository userRepository;
-    private final RedisTemplate<String, Object> redisTemplate;
-    private final RummikubPlayerRepository playerRepository;
     private final SimpMessagingTemplate messagingTemplate;
 
-    private static final String TIMER_KEY = "rummikub:timer:";
-
     /**
-     * 1. 최종 조합 제출
+     * 1. 최종 조합 제출 (리팩토링: 데이터 반환)
      */
     @PostMapping("/{roomId}/submit")
-    public ResponseEntity<Void> submit(@PathVariable Long roomId, 
+    public ResponseEntity<Map<String, Object>> submit(@PathVariable Long roomId, 
                                      @RequestBody RummikubSubmitRequest request,
                                      @AuthenticationPrincipal String email) {
-        rummikubService.submitTurn(roomId, request);
-        return ResponseEntity.ok().build();
+        // 서비스에서 이미 본인 손패(myHand)를 포함한 최신 상태를 반환함
+        Map<String, Object> result = rummikubService.submitTurn(roomId, request);
+        return ResponseEntity.ok(result);
     }
 
     /**
-     * 2. 타일 드로우 (턴 넘기기)
+     * 2. 타일 드로우 (리팩토링: 데이터 반환)
      */
     @PostMapping("/{roomId}/draw")
-    public ResponseEntity<Void> draw(@PathVariable Long roomId, 
+    public ResponseEntity<Map<String, Object>> draw(@PathVariable Long roomId, 
                                    @AuthenticationPrincipal String email) {
-        String nickname = userRepository.findByEmail(email).orElseThrow().getNickname();
-        rummikubService.drawTile(roomId, nickname);
-        return ResponseEntity.ok().build();
+        String nickname = getNicknameByEmail(email);
+        Map<String, Object> result = rummikubService.drawTile(roomId, nickname);
+        return ResponseEntity.ok(result);
     }
 
     /**
-     * 3. 실시간 이동 로그 (동기화 및 저장)
+     * 3. 실시간 이동 로그 (좌표 전송은 Void 유지)
      */
     @PostMapping("/{roomId}/move")
     public ResponseEntity<Void> move(@PathVariable Long roomId, 
                                    @RequestBody RummikubMoveRequest request,
                                    @AuthenticationPrincipal String email) {
-        String nickname = userRepository.findByEmail(email).orElseThrow().getNickname();
+        String nickname = getNicknameByEmail(email);
         rummikubService.recordTileMove(roomId, nickname, request);
         return ResponseEntity.ok().build();
     }
 
     /**
-     * 3-2. 배치 타일 이동 (그룹 드래그 대응)
+     * 3-2. 배치 타일 이동
      */
     @PostMapping("/{roomId}/move-batch")
     public ResponseEntity<Void> moveBatch(@PathVariable Long roomId, 
                                         @RequestBody RummikubBatchMoveRequest request,
                                         @AuthenticationPrincipal String email) {
-        String nickname = userRepository.findByEmail(email).orElseThrow().getNickname();
+        String nickname = getNicknameByEmail(email);
         rummikubService.recordBatchMove(roomId, nickname, request);
         return ResponseEntity.ok().build();
     }
 
     /**
-     * 4. 게임 상태 동기화 (새로고침 대응)
+     * 4. 게임 상태 동기화 (새로고침/상대방 턴 종료 시)
      */
     @GetMapping("/{roomId}/sync")
     public ResponseEntity<Map<String, Object>> syncGame(@PathVariable Long roomId, 
                                                     @AuthenticationPrincipal String email) {
-        // 1. 공통 데이터 (바닥, 턴 정보 등)
         Map<String, Object> response = rummikubService.getGameSyncData(roomId);
+        String nickname = getNicknameByEmail(email);
         
-        // 2. 요청한 유저의 개인 데이터 (내 손패)
-        User user = userRepository.findByEmail(email).orElseThrow();
-        RummikubPlayer player = playerRepository.findByGameIdAndNickname(roomId, user.getNickname())
-                .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND));
-                                                      
-        response.put("myHand", rummikubService.deserializeTiles(player.getHandTiles()));
-
-        // 3. 타이머 정보 (Redis)
-        Long remainingTime = redisTemplate.getExpire(TIMER_KEY + roomId, TimeUnit.SECONDS);
-        response.put("remainingSeconds", (remainingTime != null && remainingTime > 0) ? remainingTime : 0);
-
+        // 본인의 손패 정보를 추가해서 내려줌
+        response.put("myHand", rummikubService.getPlayerHand(roomId, nickname));
         return ResponseEntity.ok(response);
+    }
+
+    // 유틸리티 메서드
+    private String getNicknameByEmail(String email) {
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new GameException(GameErrorCode.USER_NOT_FOUND))
+                .getNickname();
     }
 
     /**
