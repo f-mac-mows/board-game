@@ -23,9 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import mows.board.game.entity.GameRoom;
 import mows.board.game.entity.User;
+import mows.board.game.entity.UserAccountStat;
 import mows.board.game.entity.UserStat;
 import mows.board.game.exception.GameException;
 import mows.board.game.repository.GameRoomRepository;
+import mows.board.game.repository.UserAccountStatRepository;
 import mows.board.game.repository.UserRepository;
 import mows.board.game.repository.UserStatRepository;
 import mows.board.game.rummikub.RummikubBoardTileRequest;
@@ -51,6 +53,7 @@ public class RummikubServiceIntegrationTest {
     @Autowired private GameRoomRepository gameRoomRepository;
     @Autowired private UserRepository userRepository;
     @Autowired private UserStatRepository userStatRepository;
+    @Autowired private UserAccountStatRepository userAccountStatRepository;
     @Autowired private RummikubGameRepository gameRepository;
     @Autowired private RummikubPlayerRepository playerRepository;
     @Autowired private RummikubBoardTileRepository boardTileRepository;
@@ -66,8 +69,16 @@ public class RummikubServiceIntegrationTest {
     void setUp() {
         User u1 = ensureUserExists(PLAYER_ONG, "ong@test.com");
         User u2 = ensureUserExists(PLAYER_WAL, "wal@test.com");
+
         ensureUserStatExists(u1);
         ensureUserStatExists(u2);
+
+        ensureUserAccountStatExists(u1);
+        ensureUserAccountStatExists(u2);
+
+        // 영속성 컨텍스트 초기화로 DB와 상태 동기화
+        em.flush();
+        em.clear();
     }
 
     /**
@@ -161,7 +172,15 @@ public class RummikubServiceIntegrationTest {
 
     private User ensureUserExists(String nickname, String email) {
         return userRepository.findByNickname(nickname)
-                .orElseGet(() -> userRepository.save(User.builder().nickname(nickname).email(email).build()));
+                .orElseGet(() -> userRepository.save(User.builder().nickname(nickname).email(email).password("testpassword").build()));
+    }
+
+    private void ensureUserAccountStatExists(User user) {
+        if (!userAccountStatRepository.existsByUser(user)) {
+            userAccountStatRepository.save(UserAccountStat.builder()
+                    .user(user)
+                    .build()); // 빌더 내부에서 기본값(level 1, exp 0 등) 세팅됨
+        }
     }
 
     private void ensureUserStatExists(User user) {
@@ -408,5 +427,74 @@ public class RummikubServiceIntegrationTest {
         Object ongReady = redisTemplate.opsForHash().get(readyKey, PLAYER_ONG);
         assertThat(walReady).isEqualTo("false");
         assertThat(ongReady).isEqualTo("false");
+    }
+
+    @Test
+    @DisplayName("8-1. 아무 타일도 내지 않고 제출(submitTurn)하면 예외가 발생한다")
+    void submitTurn_NoAction_Fail() {
+        // Given
+        GameRoom room = createRealRoom();
+        Long gameId = rummikubService.startGame(room, List.of(PLAYER_WAL, PLAYER_ONG));
+        setupBaseScenario(room.getId(), gameId);
+
+        updatePlayerMeldStatus(gameId, PLAYER_WAL, true);
+
+        // 현재 서버에 저장된 핸드 그대로 가져옴
+        List<RummikubTile> initialHand = rummikubService.getPlayerHand(room.getId(), PLAYER_WAL);
+        List<RummikubBoardTileRequest> board = getCurrentBoardRequests(gameId);
+
+        // 조작 없이 핸드와 보드를 그대로 다시 제출
+        RummikubSubmitRequest request = RummikubSubmitRequest.builder()
+                .nickname(PLAYER_WAL)
+                .boardTiles(board)
+                .newHand(initialHand)
+                .build();
+
+        // When & Then: "타일을 최소 한 장 이상 내야 합니다" 에러 발생 확인
+        assertThatThrownBy(() -> rummikubService.submitTurn(room.getId(), request))
+                .isInstanceOf(GameException.class)
+                .hasMessageContaining("최소 한 장 이상");
+    }
+
+    @Test
+    @DisplayName("8-2. 낼 타일이 없어 타일을 뽑으면(drawTile) 핸드가 늘어나고 턴이 변경된다")
+    void drawTile_Success_And_TurnChange() {
+        // Given
+        GameRoom room = createRealRoom();
+        Long gameId = rummikubService.startGame(room, List.of(PLAYER_WAL, PLAYER_ONG));
+        setupBaseScenario(room.getId(), gameId);
+
+        int initialHandSize = rummikubService.getPlayerHand(room.getId(), PLAYER_WAL).size();
+        
+        RummikubGame initialGame = gameRepository.findById(gameId).get();
+        int initialPoolSize = deserializeTiles(initialGame.getTilePool()).size();
+
+        // When: 타일 뽑기 수행
+        assertDoesNotThrow(() -> rummikubService.drawTile(room.getId(), PLAYER_WAL));
+
+        // Then
+        em.flush();
+        em.clear();
+
+        // 1. 핸드 타일이 1장 늘어났는가?
+        List<RummikubTile> finalHand = rummikubService.getPlayerHand(room.getId(), PLAYER_WAL);
+        assertThat(finalHand.size()).isEqualTo(initialHandSize + 1);
+
+        // 2. 타일 풀에서 1장이 줄어들었는가?
+        RummikubGame finalGame = gameRepository.findById(gameId).get();
+        int finalPoolSize = deserializeTiles(finalGame.getTilePool()).size();
+        assertThat(finalPoolSize).isEqualTo(initialPoolSize - 1);
+
+        // 3. 턴이 상대방(PLAYER_ONG)으로 넘어갔는가?
+        assertThat(finalGame.getCurrentTurnNickname()).isEqualTo(PLAYER_ONG);
+    }
+
+    // JSON 문자열을 다시 리스트로 변환하는 헬퍼 메서드 (필요시 추가)
+    private List<RummikubTile> deserializeTiles(String json) {
+        try {
+            return objectMapper.readValue(json, new com.fasterxml.jackson.core.type.TypeReference<List<RummikubTile>>() {});
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 }
