@@ -142,9 +142,6 @@ public class RummikubService implements GameEngine {
     }
 
     /**
-     * 턴 제출 (API 응답 기반)
-     */
-    /**
      * 턴 제출 (API 응답 기반) - 검증 로직 강화 버전
      */
     @Transactional
@@ -190,10 +187,15 @@ public class RummikubService implements GameEngine {
                 .map(RummikubBoardTileRequest::getTileId)
                 .collect(Collectors.toSet());
         
-        // 기존 손패에서 바닥으로 내려간 타일들만 제외
         List<RummikubTile> actualNewHand = currentServerHand.stream()
                 .filter(t -> !submittedIds.contains(t.getId()))
                 .toList();
+
+        // 🚩 [추가] 아무것도 안내고 제출하는 행위 방지
+        // 서버가 가진 기존 손패 개수와 제출 후 남은 손패 개수가 같다면 = 하나도 안 냄
+        if (actualNewHand.size() == currentServerHand.size()) {
+            throw new GameException(GameErrorCode.BAD_REQUEST, "타일을 최소 한 장 이상 내야 합니다. 낼 타일이 없다면 타일을 뽑아주세요.");
+        }
         
         player.setHandTiles(serialize(actualNewHand));
 
@@ -219,6 +221,7 @@ public class RummikubService implements GameEngine {
             return getGameSyncData(roomId);
         }
     }
+
     /**
      * 단순 신호 전송 (WebSocket 다이어트 핵심)
      */
@@ -437,7 +440,6 @@ public class RummikubService implements GameEngine {
      */
     @Transactional
     protected void processGameEnd(RummikubGame game, RummikubPlayer winnerPlayer) {
-
         // 1. 승자 및 상태 결정
         String winnerNickname = (winnerPlayer != null) ? winnerPlayer.getNickname() : "DRAW";
         game.setStatus(GameStatus.FINISHED);

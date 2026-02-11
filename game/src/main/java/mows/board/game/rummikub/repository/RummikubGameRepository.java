@@ -11,7 +11,8 @@ import mows.board.game.rummikub.entity.RummikubGame;
 public interface RummikubGameRepository extends JpaRepository<RummikubGame, Long> {
 
     @Query("SELECT g FROM RummikubGame g " +
-       "LEFT JOIN FETCH g.players " + // 하나만 남김
-       "WHERE g.gameRoom.id = :roomId")
+           "JOIN FETCH g.gameRoom " +      // 🔥 추가: GameRoom을 한꺼번에 가져옴
+           "LEFT JOIN FETCH g.players " + 
+           "WHERE g.gameRoom.id = :roomId")
     Optional<RummikubGame> findGameDetail(@Param("roomId") Long roomId);
 }

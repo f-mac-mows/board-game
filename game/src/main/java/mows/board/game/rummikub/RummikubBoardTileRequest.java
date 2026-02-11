@@ -1,6 +1,7 @@
 package mows.board.game.rummikub;
 
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -11,6 +12,7 @@ import mows.board.game.rummikub.entity.RummikubGame;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
+@Builder
 public class RummikubBoardTileRequest {
     private int tileId;
     private String tileValue; // "RED_10"
