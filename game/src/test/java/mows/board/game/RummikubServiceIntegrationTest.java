@@ -3,6 +3,9 @@ package mows.board.game;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import java.util.List;
 import java.util.Set;
@@ -16,9 +19,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 import mows.board.game.entity.GameRoom;
@@ -30,7 +37,11 @@ import mows.board.game.repository.GameRoomRepository;
 import mows.board.game.repository.UserAccountStatRepository;
 import mows.board.game.repository.UserRepository;
 import mows.board.game.repository.UserStatRepository;
+import mows.board.game.rummikub.RummikubBatchMoveRequest;
+import mows.board.game.rummikub.RummikubBatchMoveResponse;
 import mows.board.game.rummikub.RummikubBoardTileRequest;
+import mows.board.game.rummikub.RummikubDragResponse;
+import mows.board.game.rummikub.RummikubMoveRequest;
 import mows.board.game.rummikub.RummikubService;
 import mows.board.game.rummikub.RummikubSubmitRequest;
 import mows.board.game.rummikub.RummikubTile;
@@ -60,6 +71,10 @@ public class RummikubServiceIntegrationTest {
     @Autowired private RedisTemplate<String, Object> redisTemplate;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private jakarta.persistence.EntityManager em; // 1. EntityManager 주입 추가
+
+    @SuppressWarnings("removal")
+    @MockBean
+    private SimpMessagingTemplate messagingTemplate;
 
 
     private final String PLAYER_ONG = "옹옹";
@@ -374,20 +389,24 @@ public class RummikubServiceIntegrationTest {
         Long gameId = rummikubService.startGame(tempRoom, List.of(PLAYER_WAL, PLAYER_ONG));
         Long roomId = tempRoom.getId();
 
-        // 1. 여기까지의 영속성 상태를 완전히 DB에 반영하고 비웁니다.
-        // 서비스 내부에서 '새로운 마음으로' DB 조회를 하게 만들기 위함입니다.
+        // 초기화: startGame 시 생성된 영속성 상태를 DB에 반영
         em.flush();
         em.clear();
 
-        // 2. 시나리오 셋업 (roomId와 gameId만 사용하여 데이터 준비)
+        // 시나리오 셋업
         setupBaseScenario(roomId, gameId);
         
         // WAL의 상태 업데이트 (등록 완료 상태 + 타일 1장만 남김)
         updatePlayerTiles(gameId, PLAYER_WAL, filterByIds(RummikubCalculator.generateInitialTiles(), List.of(43)), true);
         
-        // MMR 비교를 위한 사전 조회
-        User user = userRepository.findByNickname(PLAYER_WAL).get();
-        int initialMmr = userStatRepository.findByUserAndGameType(user, GameType.RUMMIKUB).get().getMmr();
+        // 🚩 [개선] 테스트 시작 시점의 승자와 패배자 MMR을 각각 저장 (상대적 비교용)
+        User walUser = userRepository.findByNickname(PLAYER_WAL).orElseThrow();
+        UserStat walInitialStat = userStatRepository.findByUserAndGameType(walUser, GameType.RUMMIKUB).orElseThrow();
+        int initialWalMmr = walInitialStat.getMmr();
+
+        User ongUser = userRepository.findByNickname(PLAYER_ONG).orElseThrow();
+        UserStat ongInitialStat = userStatRepository.findByUserAndGameType(ongUser, GameType.RUMMIKUB).orElseThrow();
+        int initialOngMmr = ongInitialStat.getMmr();
 
         // 제출 요청 준비
         List<RummikubBoardTileRequest> board = getCurrentBoardRequests(gameId);
@@ -395,33 +414,34 @@ public class RummikubServiceIntegrationTest {
         RummikubSubmitRequest request = RummikubSubmitRequest.builder()
                 .nickname(PLAYER_WAL)
                 .boardTiles(board)
-                .newHand(List.of()) // 손패를 비움으로써 게임 종료 유도
+                .newHand(List.of()) // 게임 종료 유도
                 .build();
 
         // When
-        // 서비스 내부의 findGameDetail이 이제 gameRoom을 Fetch Join으로 가져오므로
-        // processGameEnd에서 room.backToWaiting()을 호출해도 'no session' 에러가 나지 않습니다!
+        // submitTurn -> processGameEnd 호출됨
         assertDoesNotThrow(() -> rummikubService.submitTurn(roomId, request));
 
         // Then
         em.flush();
-        em.clear(); // 결과 확인을 위해 다시 세션 초기화
+        em.clear(); // 결과 확인을 위해 영속성 컨텍스트 초기화
 
-        // 방 상태가 WAITING으로 돌아왔는지 확인
-        GameRoom updatedRoom = gameRoomRepository.findById(roomId).get();
+        // 1. 방 상태 확인
+        GameRoom updatedRoom = gameRoomRepository.findById(roomId).orElseThrow();
         assertThat(updatedRoom.getStatus()).isEqualTo(GameStatus.WAITING);
 
-        // MMR이 올랐는지 확인
-        UserStat walStat = userStatRepository.findByUserAndGameType(user, GameType.RUMMIKUB).get();
-        assertThat(walStat.getMmr()).isGreaterThan(initialMmr);
+        // 2. 승자 MMR 확인: 시작 시점보다 증가했는가?
+        UserStat walAfterStat = userStatRepository.findByUserAndGameType(walUser, GameType.RUMMIKUB).orElseThrow();
+        assertThat(walAfterStat.getMmr()).isGreaterThan(initialWalMmr);
 
-        User ongUser = userRepository.findByNickname(PLAYER_ONG).get();
-        UserStat ongStat = userStatRepository.findByUserAndGameType(ongUser, GameType.RUMMIKUB).get();
-        assertThat(ongStat.getMmr()).isLessThan(1000); // 초기 MMR 1000 기준
+        // 3. 패배자 MMR 확인: 🚩 [수정] 절대값 1000이 아닌, 시작 시점보다 감소했는가?
+        UserStat ongAfterStat = userStatRepository.findByUserAndGameType(ongUser, GameType.RUMMIKUB).orElseThrow();
+        assertThat(ongAfterStat.getMmr()).isLessThan(initialOngMmr);
 
+        // 4. Redis 데이터 검증: 유저 위치 복구 확인
         Object userLocation = redisTemplate.opsForValue().get("user_at_room:" + PLAYER_WAL);
         assertThat(userLocation.toString()).isEqualTo(String.valueOf(roomId));
 
+        // 5. Redis 데이터 검증: 준비 상태 초기화 확인
         String readyKey = "room:" + roomId + ":ready";
         Object walReady = redisTemplate.opsForHash().get(readyKey, PLAYER_WAL);
         Object ongReady = redisTemplate.opsForHash().get(readyKey, PLAYER_ONG);
@@ -496,5 +516,107 @@ public class RummikubServiceIntegrationTest {
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+    }
+
+    @Test
+    @DisplayName("9. 단일 타일 드래그 시 실시간 위치 정보가 브로드캐스트된다 (DB 저장 X)")
+    void recordTileMove_Broadcast_Success() {
+        // Given
+        GameRoom room = createRealRoom();
+        Long roomId = room.getId();
+        
+        RummikubMoveRequest move = new RummikubMoveRequest();
+        // Reflection 혹은 Setter를 통해 값 주입 (tileId: 10, toX: 150.5, toY: 200.0)
+        ReflectionTestUtils.setField(move, "tileId", 10);
+        ReflectionTestUtils.setField(move, "toX", 150.5);
+        ReflectionTestUtils.setField(move, "toY", 200.0);
+        ReflectionTestUtils.setField(move, "setId", 1L);
+
+        // When
+        rummikubService.recordTileMove(roomId, PLAYER_WAL, move);
+
+        // Then
+        ArgumentCaptor<RummikubDragResponse> captor = ArgumentCaptor.forClass(RummikubDragResponse.class);
+        
+        // 1. 올바른 토픽으로 전송되었는가?
+        verify(messagingTemplate, times(1)).convertAndSend(
+                eq("/topic/game/RUMMIKUB/" + roomId), 
+                captor.capture()
+        );
+
+        // 2. 전송된 데이터가 정확한가?
+        RummikubDragResponse response = captor.getValue();
+        assertThat(response.getType()).isEqualTo("TILE_DRAG");
+        assertThat(response.getNickname()).isEqualTo(PLAYER_WAL);
+        assertThat(response.getX()).isEqualTo(150.5);
+        assertThat(response.getTileId()).isEqualTo(10);
+    }
+
+    @Test
+    @DisplayName("10. 배치 드래그(broadcast) 시 여러 타일의 좌표가 전파된다 (DB 저장 X)")
+    void broadcastBatchMove_Success() {
+        // Given
+        Long roomId = 999L;
+        RummikubMoveRequest m1 = new RummikubMoveRequest();
+        ReflectionTestUtils.setField(m1, "tileId", 1);
+        ReflectionTestUtils.setField(m1, "toX", 10.0);
+        
+        RummikubMoveRequest m2 = new RummikubMoveRequest();
+        ReflectionTestUtils.setField(m2, "tileId", 2);
+        ReflectionTestUtils.setField(m2, "toX", 20.0);
+
+        RummikubBatchMoveRequest batchRequest = new RummikubBatchMoveRequest();
+        ReflectionTestUtils.setField(batchRequest, "updates", List.of(m1, m2));
+
+        // When
+        rummikubService.recordBatchMove(roomId, PLAYER_WAL, batchRequest);
+
+        // Then
+        ArgumentCaptor<RummikubBatchMoveResponse> captor = ArgumentCaptor.forClass(RummikubBatchMoveResponse.class);
+        verify(messagingTemplate).convertAndSend(eq("/topic/game/RUMMIKUB/" + roomId), captor.capture());
+
+        RummikubBatchMoveResponse response = captor.getValue();
+        assertThat(response.getType()).isEqualTo("TILE_BATCH_DRAG");
+        assertThat(response.getUpdates()).hasSize(2);
+        assertThat(response.getUpdates().get(0).getTileId()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("11. 최종 배치 이동(record) 시 DB 저장은 수행하지 않고 메시지만 전송된다")
+    void recordBatchMove_Only_Broadcast() {
+        // Given
+        GameRoom room = createRealRoom();
+        Long gameId = rummikubService.startGame(room, List.of(PLAYER_WAL, PLAYER_ONG));
+        setupBaseScenario(room.getId(), gameId); // 초기 바닥 타일 ID: 40, 41, 42 (기존 X: 100, Y: 100 가정)
+
+        RummikubMoveRequest move = new RummikubMoveRequest();
+        ReflectionTestUtils.setField(move, "tileId", 40); 
+        ReflectionTestUtils.setField(move, "toX", 999.0);
+        ReflectionTestUtils.setField(move, "toY", 888.0);
+        ReflectionTestUtils.setField(move, "setId", 5L);
+
+        RummikubBatchMoveRequest batchRequest = new RummikubBatchMoveRequest();
+        ReflectionTestUtils.setField(batchRequest, "updates", List.of(move));
+
+        // When
+        rummikubService.recordBatchMove(room.getId(), PLAYER_WAL, batchRequest);
+
+        // Then
+        // 1. DB 확인: 좌표가 업데이트되지 않고 초기 상태(예: 100.0)를 유지해야 함
+        em.flush(); em.clear();
+        RummikubBoardTile tileInDb = boardTileRepository.findByGameId(gameId).stream()
+                .filter(t -> t.getTileId() == 40).findFirst().get();
+        
+        // 🚩 핵심 변경: 좌표가 999.0으로 바뀌지 않았음을 검증 (기존 setup 시의 좌표값 유지)
+        assertThat(tileInDb.getX()).isNotEqualTo(999.0); 
+
+        // 2. 메시지 전파 확인: 다른 유저들에게 좌표가 전송되었는지 확인
+        ArgumentCaptor<RummikubBatchMoveResponse> captor = ArgumentCaptor.forClass(RummikubBatchMoveResponse.class);
+        verify(messagingTemplate).convertAndSend(eq("/topic/game/RUMMIKUB/" + room.getId()), captor.capture());
+        
+        // 전송된 메시지 내용 검증
+        RummikubBatchMoveResponse response = captor.getValue();
+        assertThat(response.getNickname()).isEqualTo(PLAYER_WAL);
+        assertThat(response.getUpdates().get(0).getToX()).isEqualTo(999.0);
     }
 }

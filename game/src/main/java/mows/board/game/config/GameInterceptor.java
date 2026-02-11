@@ -35,15 +35,11 @@ public class GameInterceptor implements ChannelInterceptor{
 
                     User user = userRepository.findByEmail(email).orElse(null);
                     
-                    if (user != null && user.getNickname() != null) {
-                        // 세션에 이메일과 닉네임 모두 저장
+                    if (user != null) {
+                        // Principal은 가장 확실한 식별자인 email로 설정
+                        accessor.setUser(() -> email); 
                         accessor.getSessionAttributes().put("email", email);
                         accessor.getSessionAttributes().put("nickname", user.getNickname());
-                        accessor.setUser(() -> user.getNickname()); // Principal을 닉네임으로!
-                    } else {
-                        // 닉네임이 없는 경우(최초 OAuth 로그인 후 설정 전) 처리
-                        accessor.getSessionAttributes().put("email", email);
-                        accessor.setUser(() -> email);
                     }
                 } else {
                     throw new AccessDeniedException("유효하지 않은 토큰입니다.");

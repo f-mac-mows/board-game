@@ -270,24 +270,10 @@ public class RummikubService implements GameEngine {
      */
     @Transactional
     public void recordBatchMove(Long roomId, String nickname, RummikubBatchMoveRequest request) {
-        RummikubGame game = gameRepository.findGameDetail(roomId)
-                .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND));
-
         RummikubBatchMoveResponse batchData = RummikubBatchMoveResponse.builder()
             .nickname(nickname)
             .updates(request.getUpdates())
             .build();
-
-        // 1. DB 일괄 업데이트
-        for (RummikubMoveRequest move : request.getUpdates()) {
-            boardTileRepository.updateTileLocation(
-                game.getId(), 
-                move.getTileId(), 
-                move.getToX(), 
-                move.getToY(),
-                move.getSetId() // DTO에 setId 필드가 있어야 함
-            );
-        }
 
         // 2. 다른 유저들에게 "그룹 이동" 사실 브로드캐스트
         messagingTemplate.convertAndSend("/topic/game/RUMMIKUB/" + roomId, batchData);
