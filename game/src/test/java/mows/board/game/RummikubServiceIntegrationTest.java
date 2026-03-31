@@ -129,6 +129,7 @@ public class RummikubServiceIntegrationTest {
         List<RummikubTile> pool = allTiles.stream()
                 .filter(t -> !usedIds.contains(t.getId())).toList();
 
+        @SuppressWarnings("null")
         RummikubGame game = gameRepository.findById(gameId).orElseThrow();
         game.setTilePool(serialize(pool));
         game.setCurrentTurnNickname(PLAYER_WAL);
@@ -151,6 +152,7 @@ public class RummikubServiceIntegrationTest {
         playerRepository.saveAndFlush(p);
     }
 
+    @SuppressWarnings("null")
     private void saveBoardTile(Long gameId, int tileId, String val, double x, double y, Long setId) {
         RummikubGame game = gameRepository.getReferenceById(gameId);
         boardTileRepository.save(RummikubBoardTile.builder()
@@ -162,6 +164,7 @@ public class RummikubServiceIntegrationTest {
         catch (Exception e) { throw new RuntimeException(e); }
     }
 
+    @SuppressWarnings("null")
     private void syncRedisSnapshot(Long roomId, Long gameId) {
         List<RummikubBoardTileRequest> board = getCurrentBoardRequests(gameId);
         redisTemplate.opsForValue().set("rummikub:snapshot:" + roomId, serialize(board));
@@ -179,17 +182,20 @@ public class RummikubServiceIntegrationTest {
         return req;
     }
 
+    @SuppressWarnings("null")
     private GameRoom createRealRoom() {
         return gameRoomRepository.save(GameRoom.builder()
                 .title("테스트방").hostNickname(PLAYER_WAL).gameType(GameType.RUMMIKUB)
                 .maxPlayers(4).status(GameStatus.WAITING).currentPlayers(2).build());
     }
 
+    @SuppressWarnings("null")
     private User ensureUserExists(String nickname, String email) {
         return userRepository.findByNickname(nickname)
                 .orElseGet(() -> userRepository.save(User.builder().nickname(nickname).email(email).password("testpassword").build()));
     }
 
+    @SuppressWarnings("null")
     private void ensureUserAccountStatExists(User user) {
         if (!userAccountStatRepository.existsByUser(user)) {
             userAccountStatRepository.save(UserAccountStat.builder()
@@ -198,6 +204,7 @@ public class RummikubServiceIntegrationTest {
         }
     }
 
+    @SuppressWarnings("null")
     private void ensureUserStatExists(User user) {
         if (userStatRepository.findByUserAndGameType(user, GameType.RUMMIKUB).isEmpty()) {
             userStatRepository.save(UserStat.builder().user(user).gameType(GameType.RUMMIKUB).mmr(1000).build());
@@ -288,6 +295,7 @@ public class RummikubServiceIntegrationTest {
 
         assertDoesNotThrow(() -> rummikubService.submitTurn(room.getId(), request));
 
+        @SuppressWarnings("null")
         RummikubGame game = gameRepository.findById(gameId).get();
         assertThat(game.getCurrentTurnNickname()).isEqualTo(PLAYER_ONG);
     }
@@ -381,6 +389,7 @@ public class RummikubServiceIntegrationTest {
         assertDoesNotThrow(() -> rummikubService.submitTurn(room.getId(), request));
     }
 
+    @SuppressWarnings("null")
     @Test
     @DisplayName("7. 마지막 타일을 제출하면 게임이 종료되고 MMR이 업데이트된다")
     void submitTurn_GameEnd_And_MMR_Update() {
@@ -486,6 +495,7 @@ public class RummikubServiceIntegrationTest {
 
         int initialHandSize = rummikubService.getPlayerHand(room.getId(), PLAYER_WAL).size();
         
+        @SuppressWarnings("null")
         RummikubGame initialGame = gameRepository.findById(gameId).get();
         int initialPoolSize = deserializeTiles(initialGame.getTilePool()).size();
 
@@ -501,6 +511,7 @@ public class RummikubServiceIntegrationTest {
         assertThat(finalHand.size()).isEqualTo(initialHandSize + 1);
 
         // 2. 타일 풀에서 1장이 줄어들었는가?
+        @SuppressWarnings("null")
         RummikubGame finalGame = gameRepository.findById(gameId).get();
         int finalPoolSize = deserializeTiles(finalGame.getTilePool()).size();
         assertThat(finalPoolSize).isEqualTo(initialPoolSize - 1);
@@ -518,6 +529,7 @@ public class RummikubServiceIntegrationTest {
         }
     }
 
+    @SuppressWarnings("null")
     @Test
     @DisplayName("9. 단일 타일 드래그 시 실시간 위치 정보가 브로드캐스트된다 (DB 저장 X)")
     void recordTileMove_Broadcast_Success() {
@@ -552,6 +564,7 @@ public class RummikubServiceIntegrationTest {
         assertThat(response.getTileId()).isEqualTo(10);
     }
 
+    @SuppressWarnings("null")
     @Test
     @DisplayName("10. 배치 드래그(broadcast) 시 여러 타일의 좌표가 전파된다 (DB 저장 X)")
     void broadcastBatchMove_Success() {
@@ -581,6 +594,7 @@ public class RummikubServiceIntegrationTest {
         assertThat(response.getUpdates().get(0).getTileId()).isEqualTo(1);
     }
 
+    @SuppressWarnings("null")
     @Test
     @DisplayName("11. 최종 배치 이동(record) 시 DB 저장은 수행하지 않고 메시지만 전송된다")
     void recordBatchMove_Only_Broadcast() {
