@@ -97,6 +97,7 @@ public class RummikubService implements GameEngine {
 
         game.setTilePool(serialize(Objects.requireNonNull(totalPool)));
         RummikubGame savedGame = gameRepository.save(Objects.requireNonNull(game));
+        gameRepository.flush();
         
         startTurnTimer(room.getId(), savedGame);
         return savedGame.getId();
@@ -267,14 +268,15 @@ public class RummikubService implements GameEngine {
 
     /**
      * 실시간 좌표 브로드캐스트 최적화
-     * (Tip: DB 저장은 생략하고 소켓 전파만 수행하는 별도 경로 추천)
      */
     @Transactional
     public void recordTileMove(Long roomId, String nickname, RummikubMoveRequest move) {
+
         // DTO를 사용하여 가독성과 안정성 확보
         RummikubDragResponse dragData = RummikubDragResponse.builder()
                 .nickname(nickname)
                 .tileId(move.getTileId())
+                .tileValue(move.getTileValue())
                 .setId(move.getSetId()) // Long 타입
                 .x(move.getToX())
                 .y(move.getToY())
@@ -284,7 +286,7 @@ public class RummikubService implements GameEngine {
     }
 
     /**
-     * 배치 이동 기록 및 브로드캐스트
+     * 배치 이동 브로드캐스트
      */
     @Transactional
     public void recordBatchMove(Long roomId, String nickname, RummikubBatchMoveRequest request) {
@@ -337,7 +339,10 @@ public class RummikubService implements GameEngine {
      */
     @Transactional(readOnly = true)
     public Map<String, Object> getGameSyncData(Long roomId) {
-        RummikubGame game = gameRepository.findGameDetail(roomId).orElseThrow();
+        RummikubGame game = gameRepository.findGameDetail(roomId)
+            .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND, 
+                "해당 방의 게임 정보를 찾을 수 없습니다. (RoomID: " + roomId + ")"));
+                
         Map<String, Object> syncData = new HashMap<>();
         
         // 보드 정보

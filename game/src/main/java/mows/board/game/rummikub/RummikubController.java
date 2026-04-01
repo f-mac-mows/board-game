@@ -52,31 +52,7 @@ public class RummikubController {
     }
 
     /**
-     * 3. 실시간 이동 로그 (좌표 전송은 Void 유지)
-     */
-    @PostMapping("/{roomId}/move")
-    public ResponseEntity<Void> move(@PathVariable Long roomId, 
-                                   @RequestBody RummikubMoveRequest request,
-                                   @AuthenticationPrincipal String email) {
-        String nickname = getNicknameByEmail(email);
-        rummikubService.recordTileMove(roomId, nickname, request);
-        return ResponseEntity.ok().build();
-    }
-
-    /**
-     * 3-2. 배치 타일 이동
-     */
-    @PostMapping("/{roomId}/move-batch")
-    public ResponseEntity<Void> moveBatch(@PathVariable Long roomId, 
-                                        @RequestBody RummikubBatchMoveRequest request,
-                                        @AuthenticationPrincipal String email) {
-        String nickname = getNicknameByEmail(email);
-        rummikubService.recordBatchMove(roomId, nickname, request);
-        return ResponseEntity.ok().build();
-    }
-
-    /**
-     * 4. 게임 상태 동기화 (새로고침/상대방 턴 종료 시)
+     * 3. 게임 상태 동기화 (새로고침/상대방 턴 종료 시)
      */
     @GetMapping("/{roomId}/sync")
     public ResponseEntity<Map<String, Object>> syncGame(@PathVariable Long roomId, 

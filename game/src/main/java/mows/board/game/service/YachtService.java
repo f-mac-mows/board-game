@@ -107,7 +107,7 @@ public class YachtService implements GameEngine {
                 .type(YachtEvent.EventType.KEEP_UPDATED)
                 .sender(sender)
                 .keepIndices(keepIndices)
-                .remainingSeconds(ttl != null && ttl > 0 ? ttl : 0) // 필드 추가 필요
+                .remainingSeconds(ttl != null && ttl > 0 ? ttl : 0)
                 .build()));
 
         Optional<YachtGameLog> lastLog = logRepository.findTopByGameTypeAndGameIdOrderByTimestampDesc(GameType.YACHT, gameId);

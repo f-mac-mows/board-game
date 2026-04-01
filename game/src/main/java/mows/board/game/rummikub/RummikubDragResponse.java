@@ -11,6 +11,7 @@ public class RummikubDragResponse {
     private final String type = "TILE_DRAG";
     private String nickname;
     private Integer tileId;
+    private String tileValue;
     private Long setId; // 👈 Long 타입 반영
     private Double x;
     private Double y;

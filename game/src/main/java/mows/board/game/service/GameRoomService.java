@@ -12,8 +12,6 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.lang.NonNull;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.annotation.Transactional;
 
 import mows.board.game.dto.CreateRoomRequest;
@@ -103,7 +101,7 @@ public class GameRoomService {
                         .maxPlayers(type.getMaxPlayers())
                         .status(GameStatus.WAITING)
                         .build();
-        GameRoom savedRoom = gameRoomRepository.save(Objects.requireNonNull(room));
+        GameRoom savedRoom = gameRoomRepository.saveAndFlush(Objects.requireNonNull(room));
         
         // Redis에 유저 상태 저장
         String roomKey = String.format(ROOM_MEMBERS_KEY, savedRoom.getId());
@@ -248,9 +246,22 @@ public class GameRoomService {
         room.setCurrentGameId(gameId); // 엔티티에 저장
 
         // 모든 참가자에게 실시간 알림
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        // 이제 DB에 gameId에 해당하는 레코드가 확실히 존재함
+                        sendStartMessages(roomId, room, gameId);
+                    }
+                }
+            );
+        }
+    }
+
+    private void sendStartMessages(Long roomId, GameRoom room, Long gameId) {
         sendRoomMessage(roomId, "SYSTEM", room.getGameType(), GameMessage.MessageType.TALK, "게임이 곧 시작됩니다!", room.getCurrentPlayers());
 
-        // 시작 시그널
         GameMessage startSignal = GameMessage.builder()
                 .type(GameMessage.MessageType.START)
                 .roomId(roomId)
@@ -258,8 +269,8 @@ public class GameRoomService {
                 .message(String.valueOf(gameId))
                 .gameType(room.getGameType())
                 .build();
-        // 게임 시작 시 필요한 추가 브로드캐스트 (예: 게임 페이지 이동 신호)
-        messagingTemplate.convertAndSend("/topic/room/" + roomId, Objects.requireNonNull(startSignal));
+                
+        messagingTemplate.convertAndSend("/topic/room/" + roomId, startSignal);
     }
 
     public void sendChatMessage(GameMessage message) {
@@ -331,19 +342,8 @@ public class GameRoomService {
 
     private void broadcastRoomList() {
         // 트랜잭션이 활성화되어 있다면 커밋된 후에 실행하도록 등록
-        if (TransactionSynchronizationManager.isActualTransactionActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    List<GameRoomResponse> rooms = getAllWaitingRooms();
-                    messagingTemplate.convertAndSend("/topic/rooms", Objects.requireNonNull(rooms));
-                }
-            });
-        } else {
-            // 트랜잭션이 없는 상태라면 바로 실행
-            List<GameRoomResponse> rooms = getAllWaitingRooms();
-            messagingTemplate.convertAndSend("/topic/rooms", Objects.requireNonNull(rooms));
-        }
+        List<GameRoomResponse> rooms = getAllWaitingRooms();
+        messagingTemplate.convertAndSend("/topic/rooms", rooms);
     }
 
     // 3. 컨트롤러용 상세 조회도 위 메서드를 호출만 함

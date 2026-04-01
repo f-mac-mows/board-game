@@ -30,48 +30,48 @@ public class GameInterceptor implements ChannelInterceptor{
         if (accessor == null) return message;
 
         Map<String, Object> sessionAttributes = accessor.getSessionAttributes();
-        if (sessionAttributes != null) {
+        if (sessionAttributes == null) {
+            return message;
+        }
 
-            if (StompCommand.CONNECT.equals(accessor.getCommand())) {
-                String token = accessor.getFirstNativeHeader("Authorization");
+        if (StompCommand.CONNECT.equals(accessor.getCommand())) {
+            String token = accessor.getFirstNativeHeader("Authorization");
 
-                if (token != null && token.startsWith("Bearer ")) {
-                    token = token.substring(7);
+            if (token != null && token.startsWith("Bearer ")) {
+                token = token.substring(7);
+
+                if (jwtTokenProvider.validateToken(token)) {
+                    String email = jwtTokenProvider.getEmail(token);
+                    User user = userRepository.findByEmail(email).orElse(null);
                     
-                    if (jwtTokenProvider.validateToken(token)) {
-                        String email = jwtTokenProvider.getEmail(token);
-
-                        User user = userRepository.findByEmail(email).orElse(null);
-                        
-                        if (user != null) {
-                            // Principal은 가장 확실한 식별자인 email로 설정
-                            accessor.setUser(() -> email); 
-                            sessionAttributes.put("email", email);
-                            sessionAttributes.put("nickname", user.getNickname());
-                        }
-                    } else {
-                        throw new AccessDeniedException("유효하지 않은 토큰입니다.");
+                    if (user != null) {
+                        // Principal은 가장 확실한 식별자인 email로 설정
+                        accessor.setUser(new StompPrincipal(user.getNickname()));
+                        sessionAttributes.put("email", email);
+                        sessionAttributes.put("nickname", user.getNickname());
                     }
+                } else {
+                    throw new AccessDeniedException("유효하지 않은 토큰입니다.");
                 }
             }
+        }
 
-            else if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
-                String[] gameInfo = extractGameInfo(accessor.getDestination());
-                
-                if (gameInfo != null ) {
-                    sessionAttributes.put("gameType", gameInfo[0]);
-                    sessionAttributes.put("gameId", gameInfo[1]);
-                }
+        else if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
+            String[] gameInfo = extractGameInfo(accessor.getDestination());
+            
+            if (gameInfo != null ) {
+                sessionAttributes.put("gameType", gameInfo[0]);
+                sessionAttributes.put("gameId", gameInfo[1]);
+            }
 
-                if (accessor.getUser() != null) {
-                    sessionAttributes.put("email", accessor.getUser());
-                }
-                
-                // CONNECT 시점에 넣어둔 nickname을 가져와서 재할당
-                String nickname = (String) sessionAttributes.get("nickname");
-                if (nickname != null) {
-                    sessionAttributes.put("nickname", nickname);
-                }
+            if (accessor.getUser() != null) {
+                sessionAttributes.put("email", accessor.getUser());
+            }
+            
+            // CONNECT 시점에 넣어둔 nickname을 가져와서 재할당
+            String nickname = (String) sessionAttributes.get("nickname");
+            if (nickname != null) {
+                sessionAttributes.put("nickname", nickname);
             }
         }
         
@@ -91,4 +91,9 @@ public class GameInterceptor implements ChannelInterceptor{
         }
         return null;
     }
+
+}
+
+record StompPrincipal(String name) implements java.security.Principal {
+    @Override public String getName() { return name; }
 }

@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class RummikubMoveRequest {
     private Integer tileId;
+    private String tileValue;
     private Double toX;
     private Double toY;
     private Long setId;
