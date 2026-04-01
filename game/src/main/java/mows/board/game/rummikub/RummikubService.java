@@ -404,6 +404,7 @@ public class RummikubService implements GameEngine {
      * 🔥 초강력 타일 무결성 검증
      * 서버 DB에 저장된 타일 리스트와 클라이언트가 보낸 리스트의 ID 구성을 전수 조사합니다.
      */
+    @SuppressWarnings("null")
     private void validateTileIntegrityStrict(List<RummikubBoardTile> serverBoard, 
                                         List<RummikubTile> serverHand, 
                                         RummikubSubmitRequest request) {
