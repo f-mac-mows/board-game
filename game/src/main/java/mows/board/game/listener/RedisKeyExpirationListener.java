@@ -3,6 +3,8 @@ package mows.board.game.listener;
 import org.springframework.data.redis.connection.Message;
 import org.springframework.data.redis.listener.KeyExpirationEventMessageListener;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
+import org.springframework.lang.NonNull;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 
 import mows.board.game.service.YachtService;
@@ -25,7 +27,7 @@ public class RedisKeyExpirationListener extends KeyExpirationEventMessageListene
     }
 
     @Override
-    public void onMessage(Message message, byte[] pattern) {
+    public void onMessage(@NonNull Message message, @Nullable byte[] pattern) {
         String expiredKey = message.toString();
 
         // 1. 야츄 다이스 타임아웃 처리

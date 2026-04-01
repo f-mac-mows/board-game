@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -114,6 +115,7 @@ public class YachtServiceTest {
         );
     }
 
+    @SuppressWarnings("null")
     @Test
     @DisplayName("타임아웃: 시간 초과 시 비어있는 첫 칸 0점 처리")
     void handleTimeout_Success() {

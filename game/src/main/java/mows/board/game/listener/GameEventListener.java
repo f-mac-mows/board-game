@@ -1,5 +1,7 @@
 package mows.board.game.listener;
 
+import java.util.Objects;
+
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +35,7 @@ public class GameEventListener {
     @Transactional
     public void handleGameEnd(GameEndEvent event) {
         boolean isWin = "WIN".equals(event.result());
+
         User user = userRepository.findById(event.userId()).orElseThrow(() -> new IllegalArgumentException("존재하지 않는 유저입니다."));
 
         // 퀘스트 업데이트
@@ -44,6 +47,7 @@ public class GameEventListener {
 
         // 3. 실시간 랭킹 업데이트 (Redis)
         updateRedisRanking(user, event);
+
     }
 
     private void updateRedisRanking(User user, GameEndEvent event) {
@@ -61,7 +65,7 @@ public class GameEventListener {
             
             // Redis 랭킹 시스템에 최신 점수 반영
             rankingService.updateAllRankings(
-                nickname,
+                Objects.requireNonNull(nickname),
                 event.gameType(),
                 gameStat.getMmr(),
                 gameStat.getLevel(),

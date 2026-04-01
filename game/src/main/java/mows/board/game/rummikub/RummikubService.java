@@ -26,6 +26,7 @@ import mows.board.game.type.GameType;
 import mows.board.game.type.LogAction;
 import mows.board.game.util.RummikubCalculator;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.lang.NonNull;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -93,20 +94,33 @@ public class RummikubService implements GameEngine {
             game.getPlayers().add(player);
         }
 
-        game.setTilePool(serialize(totalPool));
-        RummikubGame savedGame = gameRepository.save(game);
+
+        game.setTilePool(serialize(Objects.requireNonNull(totalPool)));
+        RummikubGame savedGame = gameRepository.save(Objects.requireNonNull(game));
         
         startTurnTimer(room.getId(), savedGame);
         return savedGame.getId();
     }
 
     private void startTurnTimer(Long roomId, RummikubGame game) {
-        // [수정] 턴 시작 시점의 바닥 상태(좌표 포함)를 Redis에 저장
-        List<RummikubBoardTile> currentBoard = boardTileRepository.findByGameId(game.getId());
-        List<RummikubBoardTileRequest> boardDtos = convertToDtos(currentBoard);
+        // 1. game.getId() 호출 전 game 객체 자체의 null 체크 (어노테이션이 보장하지만 명시적 체크)
+        Long gameId = Objects.requireNonNull(game.getId(), "Game ID cannot be null");
 
-        redisTemplate.opsForValue().set(SNAPSHOT_KEY + roomId, serialize(boardDtos), 20, TimeUnit.MINUTES);
-        redisTemplate.opsForValue().set(TIMER_KEY + roomId, "running", 9999, TimeUnit.SECONDS);
+        // 2. 현재 보드 상태 조회 및 DTO 변환
+        List<RummikubBoardTile> currentBoard = boardTileRepository.findByGameId(gameId);
+        
+        // 3. 변환된 리스트가 null일 경우 빈 리스트로 방어
+        List<RummikubBoardTileRequest> boardDtos = Optional.ofNullable(convertToDtos(currentBoard))
+                .orElse(Collections.emptyList());
+
+        // 4. Redis 저장 (roomId가 null이 아님을 보장)
+        String snapshotKey = SNAPSHOT_KEY + roomId;
+        String timerKey = TIMER_KEY + roomId;
+
+        if (boardDtos != null ) {
+            redisTemplate.opsForValue().set(snapshotKey, serialize(boardDtos), 20, TimeUnit.MINUTES);
+        }
+        redisTemplate.opsForValue().set(timerKey, "running", 9999, TimeUnit.SECONDS);
     }
 
     /**
@@ -114,14 +128,18 @@ public class RummikubService implements GameEngine {
      */
     @Transactional
     public Map<String, Object> drawTile(Long roomId, String nickname) {
-        RummikubGame game = gameRepository.findGameDetail(roomId).orElseThrow();
+        RummikubGame game = gameRepository.findGameDetail(roomId)
+            .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND));
         
         // 1. 드로우 로직
         List<RummikubTile> pool = deserializeTiles(game.getTilePool());
-        if (pool.isEmpty()) throw new GameException(GameErrorCode.BAD_REQUEST);
+        if (pool.isEmpty()) throw new GameException(GameErrorCode.BAD_REQUEST, "뽑을 타일이 없습니다.");
+        
         RummikubTile drawn = pool.remove(0);
         
-        RummikubPlayer player = playerRepository.findByGameIdAndNickname(game.getId(), nickname).orElseThrow();
+        RummikubPlayer player = playerRepository.findByGameIdAndNickname(game.getId(), nickname)
+            .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND));
+
         List<RummikubTile> hand = deserializeTiles(player.getHandTiles());
         hand.add(drawn);
 
@@ -179,10 +197,10 @@ public class RummikubService implements GameEngine {
             player.setHasMelded(true); // 30점 룰 통과 기록
         }
 
-        // 4. [저장] 보드 데이터 동기화
+        // 4. 보드 데이터 동기화
         syncBoardTiles(game, request.getBoardTiles());
 
-        // 5. [저장] 손패 업데이트 (서버 계산 방식 채택 - 보안 강화)
+        // 5. 손패 업데이트 (서버 계산 방식 채택 - 보안 강화)
         Set<Integer> submittedIds = request.getBoardTiles().stream()
                 .map(RummikubBoardTileRequest::getTileId)
                 .collect(Collectors.toSet());
@@ -191,7 +209,7 @@ public class RummikubService implements GameEngine {
                 .filter(t -> !submittedIds.contains(t.getId()))
                 .toList();
 
-        // 🚩 [추가] 아무것도 안내고 제출하는 행위 방지
+        // 아무것도 안내고 제출하는 행위 방지
         // 서버가 가진 기존 손패 개수와 제출 후 남은 손패 개수가 같다면 = 하나도 안 냄
         if (actualNewHand.size() == currentServerHand.size()) {
             throw new GameException(GameErrorCode.BAD_REQUEST, "타일을 최소 한 장 이상 내야 합니다. 낼 타일이 없다면 타일을 뽑아주세요.");
@@ -243,7 +261,7 @@ public class RummikubService implements GameEngine {
         List<RummikubBoardTile> entities = requests.stream()
                 .map(req -> req.toEntity(game))
                 .toList();
-        boardTileRepository.saveAll(entities);
+        boardTileRepository.saveAll(Objects.requireNonNull(entities));
         boardTileRepository.flush();
     }
 
@@ -262,7 +280,7 @@ public class RummikubService implements GameEngine {
                 .y(move.getToY())
                 .build();
 
-        messagingTemplate.convertAndSend("/topic/game/RUMMIKUB/" + roomId, dragData);
+        messagingTemplate.convertAndSend("/topic/game/RUMMIKUB/" + roomId, Objects.requireNonNull(dragData));
     }
 
     /**
@@ -276,7 +294,7 @@ public class RummikubService implements GameEngine {
             .build();
 
         // 2. 다른 유저들에게 "그룹 이동" 사실 브로드캐스트
-        messagingTemplate.convertAndSend("/topic/game/RUMMIKUB/" + roomId, batchData);
+        messagingTemplate.convertAndSend("/topic/game/RUMMIKUB/" + roomId, Objects.requireNonNull(batchData));
     }
 
     @Transactional
@@ -299,9 +317,7 @@ public class RummikubService implements GameEngine {
         RummikubPlayer currentPlayer = game.getPlayers().stream()
                 .filter(p -> p.getNickname().equals(game.getCurrentTurnNickname()))
                 .findFirst()
-                .orElse(null);
-
-        if (currentPlayer == null) return;
+                .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND, "현재 플레이어를 찾을 수 없습니다."));
 
         // 2. 다음 turnOrder 계산
         int nextOrder = (currentPlayer.getTurnOrder() + 1) % game.getPlayers().size();
@@ -310,7 +326,7 @@ public class RummikubService implements GameEngine {
         RummikubPlayer nextPlayer = game.getPlayers().stream()
                 .filter(p -> p.getTurnOrder() == nextOrder)
                 .findFirst()
-                .orElseThrow(() -> new IllegalStateException("다음 순서의 플레이어를 찾을 수 없습니다."));
+                .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND, "다음 순서의 플레이어를 찾을 수 없습니다."));
 
         game.setCurrentTurnNickname(nextPlayer.getNickname());
     }
@@ -340,8 +356,10 @@ public class RummikubService implements GameEngine {
         syncData.put("currentTurn", game.getCurrentTurnNickname());
         syncData.put("tilePoolCount", deserializeTiles(game.getTilePool()).size());
         
-        Long ttl = redisTemplate.getExpire(TIMER_KEY + roomId, TimeUnit.SECONDS);
-        syncData.put("remainingSeconds", (ttl != null && ttl > 0) ? ttl : 0);
+        Long ttl = Optional.ofNullable(redisTemplate.getExpire(TIMER_KEY + roomId, TimeUnit.SECONDS))
+                .filter(t -> t > 0)
+                .orElse(0L);
+        syncData.put("remainingSeconds", ttl);
 
         return syncData;
     }
@@ -360,9 +378,16 @@ public class RummikubService implements GameEngine {
     }
 
     // --- JSON Utility ---
-    private String serialize(Object obj) {
-        try { return objectMapper.writeValueAsString(obj); }
-        catch (Exception e) { throw new RuntimeException(e); }
+    @NonNull // 🚩 반환 값도 절대 null이 아님을 명시
+    private String serialize(@NonNull Object obj) {
+        try {
+            // 결과값을 변수에 담아 명시적으로 null 체크 후 반환
+            String json = objectMapper.writeValueAsString(obj);
+            return Objects.requireNonNull(json, "Serialization result is null");
+        } catch (Exception e) {
+            log.error("JSON Serialization Error: {}", e.getMessage());
+            throw new RuntimeException("직렬화 실패", e);
+        }
     }
 
     public List<RummikubTile> deserializeTiles(String json) {
@@ -403,7 +428,7 @@ public class RummikubService implements GameEngine {
     private void saveRummikubLog(RummikubGame game, String nickname, LogAction action, Integer tileId, List<Integer> tileIds, String memo) {
         // 1. 현재 DB에 저장된(방금 sync된) 바닥 상태를 가져와 스냅샷 생성
         List<RummikubBoardTile> currentBoard = boardTileRepository.findByGameId(game.getId());
-        String snapshot = serialize(convertToDtos(currentBoard));
+        String snapshot = serialize(Objects.requireNonNull(convertToDtos(Objects.requireNonNull(currentBoard))));
 
         // 2. 로그 빌드 및 저장
         RummikubGameLog log = RummikubGameLog.builder()
@@ -418,7 +443,7 @@ public class RummikubService implements GameEngine {
                 .timestamp(LocalDateTime.now())
                 .build();
                 
-        logRepository.save(log);
+        logRepository.save(Objects.requireNonNull(log));
     }
 
     /**
@@ -426,6 +451,7 @@ public class RummikubService implements GameEngine {
      */
     @Transactional
     protected void processGameEnd(RummikubGame game, RummikubPlayer winnerPlayer) {
+        Long gameId = Optional.ofNullable(game.getId()).orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND, "게임 ID를 찾을 수 없습니다."));
         // 1. 승자 및 상태 결정
         String winnerNickname = (winnerPlayer != null) ? winnerPlayer.getNickname() : "DRAW";
         game.setStatus(GameStatus.FINISHED);
@@ -446,16 +472,16 @@ public class RummikubService implements GameEngine {
 
         // 4. 모든 플레이어에게 게임 종료 및 결과 브로드캐스트
         messagingTemplate.convertAndSend("/topic/game/RUMMIKUB/" + game.getGameRoom().getId(), 
-            RummikubEvent.builder()
+            Objects.requireNonNull(RummikubEvent.builder()
                 .type(RummikubEvent.EventType.GAME_OVER)
                 .data(resultResponse)
-                .build());
+                .build()));
 
         Map<String, Object> scoreMap = objectMapper.convertValue(resultResponse, new TypeReference<>() {});
         
         // 5. MongoDB 전적 기록 (보상형 광고/복기 데이터 근거)
         gameHistoryService.recordGame(
-            game.getId(),
+            gameId,
             GameType.RUMMIKUB,
             participants.stream().map(User::getId).toList(),
             winner != null ? winner.getId() : null,
@@ -463,30 +489,30 @@ public class RummikubService implements GameEngine {
         );
 
         // 6. 방 및 유저 세션 초기화 (Room - Game 분리 구조 핵심)
-        GameRoom room = game.getGameRoom();
-        if (room != null) {
-            room.backToWaiting(); // 방 상태를 WAITING으로 변경
-            gameRoomRepository.save(room);
+        GameRoom room = Optional.ofNullable(game.getGameRoom())
+            .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND, "방을 찾을 수 없습니다."));
 
-            String readyKey = String.format("room:%d:ready", room.getId());
+        room.backToWaiting(); // 방 상태를 WAITING으로 변경
+        gameRoomRepository.save(room);
+
+        String readyKey = String.format("room:%d:ready", room.getId());
+        
+        for (RummikubPlayer player : game.getPlayers()) {
+            String nickname = player.getNickname();
             
-            for (RummikubPlayer player : game.getPlayers()) {
-                String nickname = player.getNickname();
-                
-                // 유저 위치 정보를 '게임 ID'에서 다시 '방 번호'로 복구
-                redisTemplate.opsForValue().set("user_at_room:" + nickname, String.valueOf(room.getId()), 24, TimeUnit.HOURS);
-                
-                // 준비 상태 초기화
-                redisTemplate.opsForHash().put(readyKey, nickname, "false");
-            }
+            // 유저 위치 정보를 '게임 ID'에서 다시 '방 번호'로 복구
+            redisTemplate.opsForValue().set("user_at_room:" + nickname, Objects.requireNonNull(String.valueOf(room.getId())), 24, TimeUnit.HOURS);
+            
+            // 준비 상태 초기화
+            redisTemplate.opsForHash().put(Objects.requireNonNull(readyKey), Objects.requireNonNull(nickname), "false");
         }
 
         // 7. 복기용 최종 로그 저장
         saveRummikubLog(game, winnerNickname, LogAction.GAME_END, null, null, "게임종료. 승자: " + winnerNickname);
 
         // 8. Redis 정리
-        redisTemplate.delete(SNAPSHOT_KEY + room.getId());
-        redisTemplate.delete(TIMER_KEY + room.getId());
+        redisTemplate.delete(SNAPSHOT_KEY + Objects.requireNonNull(room.getId()));
+        redisTemplate.delete(TIMER_KEY + Objects.requireNonNull(room.getId()));
     }
 
     @Transactional(readOnly = true)

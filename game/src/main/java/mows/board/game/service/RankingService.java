@@ -4,6 +4,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations;
+import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +26,7 @@ public class RankingService {
     /**
      * 실시간 점수 업데이트 (게임 종료 시 엔진에서 호출)
      */
-    public void updateAllRankings(String nickname, GameType gameType, Integer mmr, Integer gameLevel, Integer accountLevel, Integer totalPlayed) {
+    public void updateAllRankings(@NonNull String nickname, GameType gameType, Integer mmr, Integer gameLevel, Integer accountLevel, Integer totalPlayed) {
         if (accountLevel != null) redisTemplate.opsForZSet().add(RANK_USER_LEVEL, nickname, accountLevel);
         if (totalPlayed != null) redisTemplate.opsForZSet().add(RANK_USER_PLAYED, nickname, totalPlayed);
         
@@ -39,7 +40,7 @@ public class RankingService {
      * 랭킹 조회
      */
     @Transactional(readOnly = true)
-    public List<RankingResponse> getRanking(String key, int page, int size) {
+    public List<RankingResponse> getRanking(@NonNull String key, int page, int size) {
         int start = page * size;
         int end = start + size - 1;
 

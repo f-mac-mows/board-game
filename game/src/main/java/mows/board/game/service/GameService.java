@@ -2,8 +2,10 @@ package mows.board.game.service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,7 +32,7 @@ public class GameService {
     private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
-    public void processCommonGameEnd(GameType gameType, List<User> participants, User winner) {
+    public void processCommonGameEnd(@NonNull GameType gameType, List<User> participants, User winner) {
         GameMaster master = masterDataService.getGameSetting(gameType);
         List<LevelMaster> gameLevels = masterDataService.getGameLevelTable();
         List<LevelMaster> accLevels = masterDataService.getAccountLevelTable();
@@ -41,7 +43,7 @@ public class GameService {
 
             // 1. 게임별 스탯 & 레벨업 보상
             UserStat gStat = userStatRepository.findByUserAndGameType(user, gameType)
-                    .orElseGet(() -> userStatRepository.save(UserStat.builder().user(user).gameType(gameType).build()));
+                    .orElseGet(() -> userStatRepository.save(Objects.requireNonNull(UserStat.builder().user(user).gameType(gameType).build())));
             rewardsToGive.addAll(gStat.updateMatchResult(result, master, gameLevels));
 
             // 2. 계정 스탯 & 레벨업 보상
@@ -55,7 +57,7 @@ public class GameService {
             rewardsToGive.forEach(r -> rewardProvider.apply(user, r));
 
             // 5. 퀘스트/업적 업데이트 이벤트 발행
-            eventPublisher.publishEvent(new GameEndEvent(user.getId(), gameType, result));
+            eventPublisher.publishEvent(new GameEndEvent(Objects.requireNonNull(user.getId()), gameType, result));
         }
     }
 

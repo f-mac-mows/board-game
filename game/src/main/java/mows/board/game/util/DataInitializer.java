@@ -1,6 +1,7 @@
 package mows.board.game.util;
 
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
@@ -68,7 +69,7 @@ public class DataInitializer implements CommandLineRunner {
                 Title.builder().code(TitleCode.GOLD_COLLECTOR).name("황금의 손").description("골드 보상 획득자").colorCode("#FFD700").build(),
                 Title.builder().code(TitleCode.DICE_MASTER).name("야추 마스터").description("다이스 게임의 숙련자").colorCode("#5555FF").build()
             );
-            titleRepository.saveAll(titles);
+            titleRepository.saveAll(Objects.requireNonNull(titles));
         }
 
         // 2. 초기 업적 데이터
@@ -91,7 +92,7 @@ public class DataInitializer implements CommandLineRunner {
                     .reward(new Reward(RewardType.TITLE, "DICE_MASTER", "칭호: 야추 마스터"))
                     .build()
             );
-            achievementRepository.saveAll(achievements);
+            achievementRepository.saveAll(Objects.requireNonNull(achievements));
         }
 
         // 초기 퀘스트 데이터
@@ -127,12 +128,12 @@ public class DataInitializer implements CommandLineRunner {
                     .reward(new Reward(RewardType.GOLD, "2000000", "2,000,000 Gold"))
                     .build()
             );
-            questRepository.saveAll(quests);
+            questRepository.saveAll(Objects.requireNonNull(quests));
         }
 
         // 3. 게임 마스터 데이터 초기화 (야추 보상 설정)
         if (gameMasterRepository.count() == 0) {
-            gameMasterRepository.save(GameMaster.builder()
+            gameMasterRepository.save(Objects.requireNonNull(GameMaster.builder()
                 .gameType(GameType.YACHT)
                 .winExp(100L)
                 .lossExp(20L)
@@ -142,12 +143,12 @@ public class DataInitializer implements CommandLineRunner {
                 .winReward(new Reward(RewardType.GOLD, "50", "50 Gold"))
                 .lossReward(new Reward(RewardType.GOLD, "10", "10 Gold"))
                 .drawReward(new Reward(RewardType.GOLD, "25", "25 Gold"))
-                .build());
+                .build()));
             System.out.println("✅ GameMaster: YACHT settings initialized.");
         }
 
         if (gameMasterRepository.findById(GameType.RUMMIKUB).isEmpty()) {
-            gameMasterRepository.save(GameMaster.builder()
+            gameMasterRepository.save(Objects.requireNonNull(GameMaster.builder()
                 .gameType(GameType.RUMMIKUB)
                 .winExp(150L) // 루미큐브가 플레이 시간이 더 기니까 경험치를 더 줌
                 .lossExp(30L)
@@ -157,7 +158,7 @@ public class DataInitializer implements CommandLineRunner {
                 .winReward(new Reward(RewardType.GOLD, "100", "100 Gold"))
                 .lossReward(new Reward(RewardType.GOLD, "20", "20 Gold"))
                 .drawReward(new Reward(RewardType.GOLD, "50", "50 Gold"))
-                .build());
+                .build()));
         }
 
 
@@ -178,7 +179,7 @@ public class DataInitializer implements CommandLineRunner {
                 LevelMaster.builder().levelType(LevelType.GAME).gameType(GameType.YACHT).level(2).requiredExp(150L)
                     .reward(new Reward(RewardType.POINT, "30", "야추 중수 보상")).build()
             );
-            levelMasterRepository.saveAll(levels);
+            levelMasterRepository.saveAll(Objects.requireNonNull(levels));
             System.out.println("✅ LevelMaster: Level tables initialized.");
         }
         syncRankingsToRedis();
@@ -193,7 +194,7 @@ public class DataInitializer implements CommandLineRunner {
         // 통합 계정 레벨 및 판수 동기화
         accountStatRepository.findAll().forEach(stat -> {
             rankingService.updateAllRankings(
-                stat.getUser().getNickname(),
+                Objects.requireNonNull(stat.getUser().getNickname()),
                 null, // gameType
                 null, // mmr
                 null, // gameLevel
@@ -205,7 +206,7 @@ public class DataInitializer implements CommandLineRunner {
         // 게임별 MMR 및 레벨 동기화
         userStatRepository.findAll().forEach(stat -> {
             rankingService.updateAllRankings(
-                stat.getUser().getNickname(),
+                Objects.requireNonNull(stat.getUser().getNickname()),
                 stat.getGameType(),
                 stat.getMmr(),
                 stat.getLevel(),

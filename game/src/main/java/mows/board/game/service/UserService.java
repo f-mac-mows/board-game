@@ -1,6 +1,7 @@
 package mows.board.game.service;
 
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -82,7 +83,7 @@ public class UserService {
                 .isProfileCompleted(true)
                 .oauthProvider(OAuthProvider.LOCAL)
                 .build();
-        userRepository.save(user);
+        userRepository.save(Objects.requireNonNull(user));
 
         initializeUserResources(user);
 
@@ -98,12 +99,12 @@ public class UserService {
                     .gold(1000L)
                     .point(0L)
                     .build();
-            userAssetRepository.save(asset);
+            userAssetRepository.save(Objects.requireNonNull(asset));
         }
         
         if (!userAccountStatRepository.existsByUser(user)) {
             UserAccountStat aStat = UserAccountStat.builder().user(user).build();
-            userAccountStatRepository.save(aStat);
+            userAccountStatRepository.save(Objects.requireNonNull(aStat));
         }
 
         for (GameType type : GameType.values()) {
@@ -112,7 +113,7 @@ public class UserService {
                         .user(user)
                         .gameType(type)
                         .build();
-                userStatRepository.save(stat);
+                userStatRepository.save(Objects.requireNonNull(stat));
             }
         }
 
@@ -123,7 +124,7 @@ public class UserService {
                     .isMuted(false)
                     .volume(0.5)
                     .build();
-            userSettingRepository.save(setting);
+            userSettingRepository.save(Objects.requireNonNull(setting));
         }
     }
 
@@ -201,7 +202,7 @@ public class UserService {
         // 1. 기존 설정이 있으면 가져오고, 없으면 기본값으로 새로 생성
         UserSetting setting = userSettingRepository.findByUser(user)
             .orElseGet(() -> userSettingRepository.save(
-                UserSetting.builder().user(user).isMuted(false).volume(0.5).build()
+                Objects.requireNonNull(UserSetting.builder().user(user).isMuted(false).volume(0.5).build())
             ));
 
         // 2. 값 변경

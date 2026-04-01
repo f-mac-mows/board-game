@@ -3,6 +3,7 @@ package mows.board.game.controller;
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,7 +41,7 @@ public class GameRoomController {
 
     // ID로 방 참가
     @PostMapping("/join/{roomId}")
-    public ResponseEntity<String> joinRoom(@PathVariable Long roomId,
+    public ResponseEntity<String> joinRoom(@NonNull @PathVariable Long roomId,
                                         @AuthenticationPrincipal String email) {
         gameRoomService.joinRoom(roomId, email);
         return ResponseEntity.ok("방에 참가하였습니다. ID: " + roomId);
@@ -48,28 +49,28 @@ public class GameRoomController {
 
     // 준비 상태 토글
     @PostMapping("/{roomId}/ready")
-    public ResponseEntity<String> toggleReady(@PathVariable Long roomId,
+    public ResponseEntity<String> toggleReady(@NonNull @PathVariable Long roomId,
                                         @AuthenticationPrincipal String email) {
         gameRoomService.toggleReady(roomId, email);
         return ResponseEntity.ok("준비 상태가 변경되었습니다.");
     }
 
     @PostMapping("/{roomId}/start")
-    public ResponseEntity<String> startGame(@PathVariable Long roomId,
+    public ResponseEntity<String> startGame(@NonNull @PathVariable Long roomId,
                                         @AuthenticationPrincipal String email) {
         gameRoomService.startGame(roomId, email);
         return ResponseEntity.ok("게임을 시작합니다.");
     }
 
     @PostMapping("/{roomId}/leave")
-    public ResponseEntity<String> leaveRoom(@PathVariable Long roomId,
+    public ResponseEntity<String> leaveRoom(@NonNull @PathVariable Long roomId,
                                         @AuthenticationPrincipal String email) {
         gameRoomService.leaveRoom(roomId, email);
         return ResponseEntity.ok("방 퇴장 성공");
     }
 
     @GetMapping("/{roomId}")
-    public ResponseEntity<RoomDetailResponse> getRoomDetail(@PathVariable Long roomId) {
+    public ResponseEntity<RoomDetailResponse> getRoomDetail(@NonNull @PathVariable Long roomId) {
         return ResponseEntity.ok(gameRoomService.getRoomDetail(roomId));
     }
 }

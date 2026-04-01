@@ -6,6 +6,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
 import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
@@ -42,7 +43,7 @@ public class YachtController {
 
     @PostMapping("/{gameId}/roll")
     public ResponseEntity<DiceStatusResponse> rollDice(
-            @PathVariable Long gameId,
+            @NonNull @PathVariable Long gameId,
             @RequestBody RollDiceRequest request,
             @AuthenticationPrincipal String email
     ) {
@@ -53,7 +54,7 @@ public class YachtController {
 
     @PostMapping("/{gameId}/record")
     public ResponseEntity<Void> recordScore(
-            @PathVariable Long gameId,
+            @NonNull @PathVariable Long gameId,
             @RequestBody ScoreRecordRequest request,
             @AuthenticationPrincipal String email
     ) {
@@ -63,7 +64,7 @@ public class YachtController {
     }
 
     @PostMapping("/{gameId}/keep")
-    public ResponseEntity<Void> keep(@PathVariable Long gameId,
+    public ResponseEntity<Void> keep(@NonNull @PathVariable Long gameId,
           @RequestBody KeepIndicesRequest request,
           @AuthenticationPrincipal String email
     ) {
@@ -74,7 +75,7 @@ public class YachtController {
     }
 
     @GetMapping("/{gameId}/sync")
-    public ResponseEntity<Map<String, Object>> syncGame(@PathVariable Long gameId) {
+    public ResponseEntity<Map<String, Object>> syncGame(@NonNull @PathVariable Long gameId) {
         String statusKey = "yacht:status:" + gameId;
         String timerKey = "yacht:timer:" + gameId;
         
@@ -120,23 +121,27 @@ public class YachtController {
 
     @MessageExceptionHandler
     public void handleMessageException(Exception e, StompHeaderAccessor accessor) {
-      String nickname = (String) accessor.getSessionAttributes().get("nickname");
+      Map<String, Object> sessionAttributes = accessor.getSessionAttributes();
 
-      // 에러 응답 객체 생성
-      ErrorResponse errorResponse;
-      if (e instanceof GameException ge) {
-        errorResponse = ErrorResponse.of(ge.getErrorCode(), ge.getMessage());
-      } else {
-        errorResponse = ErrorResponse.builder()
-                .code("INTERNAL_SERVER_ERROR")
-                .message("서버 내부 오류가 발생했습니다.")
-                .build();
-      }
+        if (sessionAttributes != null) {
+          String nickname = (String) sessionAttributes.get("nickname");
 
-      // 방 전체가 아닌, 에러를 유발한 "해당 유저"에게만 에러 메시지 전송
-      // 클라이언트는 /user/topic/errors 를 구독하고 있어야 함
-      if (nickname != null) {
-        messagingTemplate.convertAndSendToUser(nickname, "/queue/errors", errorResponse);
+          // 에러 응답 객체 생성
+        ErrorResponse errorResponse;
+        if (e instanceof GameException ge) {
+          errorResponse = ErrorResponse.of(ge.getErrorCode(), ge.getMessage());
+        } else {
+          errorResponse = ErrorResponse.builder()
+                  .code("INTERNAL_SERVER_ERROR")
+                  .message("서버 내부 오류가 발생했습니다.")
+                  .build();
+        }
+
+        // 방 전체가 아닌, 에러를 유발한 "해당 유저"에게만 에러 메시지 전송
+        // 클라이언트는 /user/topic/errors 를 구독하고 있어야 함
+        if (nickname != null && errorResponse != null) {
+          messagingTemplate.convertAndSendToUser(nickname, "/queue/errors", errorResponse);
+        }
       }
     }
 }

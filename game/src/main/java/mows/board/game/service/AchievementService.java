@@ -2,8 +2,10 @@ package mows.board.game.service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
+import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,7 +55,7 @@ public class AchievementService {
      * @param increment 증가시킬 수치 (단순 세팅이 아니라 누적일 경우 사용)
      */
     @Transactional
-    public void updateProgress(Long userId, AchievementCode code, int increment) {
+    public void updateProgress(@NonNull Long userId, AchievementCode code, int increment) {
         UserAchievement ua = userAchievementRepository.findByUserIdAndAchievementCode(userId, code)
                 .orElseGet(() -> createInitialUserAchievement(userId, code));
             
@@ -88,7 +90,7 @@ public class AchievementService {
     /**
      * 유저의 특정 업적 진행 내역이 없을 경우 초기 레코드를 생성합니다.
      */
-    private UserAchievement createInitialUserAchievement(Long userId, AchievementCode code) {
+    private UserAchievement createInitialUserAchievement(@NonNull Long userId, AchievementCode code) {
         // 1. 유저 존재 확인
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("유저를 찾을 수 없습니다. ID: " + userId));
@@ -103,6 +105,6 @@ public class AchievementService {
                 .achievement(achievement)
                 .build();
                 
-        return userAchievementRepository.save(newUserAchievement);
+        return userAchievementRepository.save(Objects.requireNonNull(newUserAchievement));
 }
 }

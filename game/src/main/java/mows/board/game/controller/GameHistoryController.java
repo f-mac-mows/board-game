@@ -1,9 +1,11 @@
 package mows.board.game.controller;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -53,13 +55,13 @@ public class GameHistoryController {
      */
     @PostMapping("/{historyId}/reward")
     public ResponseEntity<Void> claimReward(
-            @PathVariable String historyId, 
+            @NonNull @PathVariable String historyId, 
             @AuthenticationPrincipal String email) {
         
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND));
         
-        gameHistoryService.processDoubleReward(historyId, user.getId());
+        gameHistoryService.processDoubleReward(historyId, Objects.requireNonNull(user.getId()));
         
         return ResponseEntity.ok().build();
     }

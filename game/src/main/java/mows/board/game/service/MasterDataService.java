@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 
 import jakarta.annotation.PostConstruct;
@@ -34,7 +35,7 @@ public class MasterDataService {
     }
 
     // ✨ 데이터가 없을 경우를 대비한 안전한 조회 로직
-    public GameMaster getGameSetting(GameType type) {
+    public GameMaster getGameSetting(@NonNull GameType type) {
         GameMaster setting = gameSettings.get(type);
         if (setting == null) {
             // 메모리에 없으면 DB에서 다시 찾고 캐시 업데이트

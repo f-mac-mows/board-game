@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 
+import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,7 +37,7 @@ public class QuestService {
      * 오늘의 데일리 퀘스트 목록 가져오기 (없으면 새로 할당)
      */
     @Transactional
-    public List<QuestDto.Response> getDailyQuests(Long userId) {
+    public List<QuestDto.Response> getDailyQuests(@NonNull Long userId) {
         // ✅ 서버 OS 시간과 무관하게 한국 날짜 기준
         LocalDate today = LocalDate.now(KST_ZONE); 
         List<UserQuest> userQuests = userQuestRepository.findAllByUserIdAndAssignedDate(userId, today);

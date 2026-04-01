@@ -101,23 +101,27 @@ public class RummikubController {
      */
     @MessageExceptionHandler
     public void handleMessageException(Exception e, StompHeaderAccessor accessor) {
-      String nickname = (String) accessor.getSessionAttributes().get("nickname");
+      Map<String, Object> sessionAttributes = accessor.getSessionAttributes();
 
-      // 에러 응답 객체 생성
-      ErrorResponse errorResponse;
-      if (e instanceof GameException ge) {
-        errorResponse = ErrorResponse.of(ge.getErrorCode(), ge.getMessage());
-      } else {
-        errorResponse = ErrorResponse.builder()
-                .code("INTERNAL_SERVER_ERROR")
-                .message("서버 내부 오류가 발생했습니다.")
-                .build();
-      }
-
-      // 방 전체가 아닌, 에러를 유발한 "해당 유저"에게만 에러 메시지 전송
-      // 클라이언트는 /user/topic/errors 를 구독하고 있어야 함
-      if (nickname != null) {
-        messagingTemplate.convertAndSendToUser(nickname, "/queue/errors", errorResponse);
+      if (sessionAttributes != null) {
+        String nickname = (String) sessionAttributes.get("nickname");
+  
+        // 에러 응답 객체 생성
+        ErrorResponse errorResponse;
+        if (e instanceof GameException ge) {
+          errorResponse = ErrorResponse.of(ge.getErrorCode(), ge.getMessage());
+        } else {
+          errorResponse = ErrorResponse.builder()
+                  .code("INTERNAL_SERVER_ERROR")
+                  .message("서버 내부 오류가 발생했습니다.")
+                  .build();
+        }
+  
+        // 방 전체가 아닌, 에러를 유발한 "해당 유저"에게만 에러 메시지 전송
+        // 클라이언트는 /user/topic/errors 를 구독하고 있어야 함
+        if (nickname != null && errorResponse != null) {
+          messagingTemplate.convertAndSendToUser(nickname, "/queue/errors", errorResponse);
+        }
       }
     }
 }

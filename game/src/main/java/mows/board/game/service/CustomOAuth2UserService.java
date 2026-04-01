@@ -1,5 +1,6 @@
 package mows.board.game.service;
 
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
@@ -28,14 +29,14 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
         // 유저가 없으면 임시 가입
         userRepository.findByEmail(email)
                 .orElseGet(() -> {
-                    User newUser = userRepository.save(User.builder()
+                    User newUser = userRepository.save(Objects.requireNonNull(User.builder()
                         .email(email)
                         .password(UUID.randomUUID().toString())
                         .nickname("TEMP_" + UUID.randomUUID().toString().substring(0, 8))
                         .oauthProvider(OAuthProvider.GOOGLE)
                         .oauthId(oauthId)
                         .isProfileCompleted(false)
-                        .build());
+                        .build()));
                     userService.initializeUserResources(newUser);
                     return newUser;
                 });

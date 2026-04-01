@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.lang.NonNull;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -71,20 +72,20 @@ public class YachtService implements GameEngine {
                 .status(GameStatus.IN_PROGRESS)
                 .build();
 
-        YachtGame savedGame = yachtGameRepository.save(game);
+        YachtGame savedGame = yachtGameRepository.save(Objects.requireNonNull(game));
 
         for (String nickname : participants) {
             YachtScoreCard card = YachtScoreCard.builder()
                     .yachtGame(game)
                     .nickname(nickname)
                     .build();
-            scoreCardRepository.save(card);
+            scoreCardRepository.save(Objects.requireNonNull(card));
         }
 
         return savedGame.getId();
     }
 
-    public void updateKeepStatus(Long gameId, String sender, List<Integer> keepIndices) {
+    public void updateKeepStatus(@NonNull Long gameId, String sender, List<Integer> keepIndices) {
         YachtGame game = yachtGameRepository.findById(gameId)
             .orElseThrow(() -> new IllegalArgumentException("게임을 찾을 수 없습니다."));
     
@@ -102,12 +103,12 @@ public class YachtService implements GameEngine {
 
         Long ttl = redisTemplate.getExpire("yacht:timer:" + gameId, TimeUnit.SECONDS);
     
-        messagingTemplate.convertAndSend("/topic/game/YACHT/" + gameId, KeepIndicesRequest.builder()
+        messagingTemplate.convertAndSend("/topic/game/YACHT/" + gameId, Objects.requireNonNull(KeepIndicesRequest.builder()
                 .type(YachtEvent.EventType.KEEP_UPDATED)
                 .sender(sender)
                 .keepIndices(keepIndices)
                 .remainingSeconds(ttl != null && ttl > 0 ? ttl : 0) // 필드 추가 필요
-                .build());
+                .build()));
 
         Optional<YachtGameLog> lastLog = logRepository.findTopByGameTypeAndGameIdOrderByTimestampDesc(GameType.YACHT, gameId);
         if (lastLog.isPresent() && 
@@ -117,18 +118,18 @@ public class YachtService implements GameEngine {
             return; // 중복 로그 방지
         }
 
-        logRepository.save(YachtGameLog.builder()
+        logRepository.save(Objects.requireNonNull(YachtGameLog.builder()
                 .gameId(gameId)
                 .gameType(GameType.YACHT)
                 .nickname(sender)
                 .action(LogAction.KEEP)
                 .diceValues(actualDiceValues)
                 .timestamp(LocalDateTime.now())
-                .build());
+                .build()));
     }
 
     @Transactional
-    public void rollDice(Long gameId, String userNickname, List<Integer> keepIndices) {
+    public void rollDice(@NonNull Long gameId, String userNickname, List<Integer> keepIndices) {
         YachtGame game = yachtGameRepository.findById(gameId)
                 .orElseThrow(() -> new IllegalArgumentException("게임을 찾을 수 없습니다."));
 
@@ -157,12 +158,12 @@ public class YachtService implements GameEngine {
 
         // Redis 캐싱
         String redisKey = GAME_STATUS_KEY + gameId;
-        redisTemplate.opsForHash().put(redisKey, "lastDice", newDiceValues);
-        redisTemplate.opsForHash().put(redisKey, "remaining", String.valueOf(game.getRemainingRolls()));
+        redisTemplate.opsForHash().put(redisKey, "lastDice", Objects.requireNonNull(newDiceValues));
+        redisTemplate.opsForHash().put(redisKey, "remaining", Objects.requireNonNull(String.valueOf(game.getRemainingRolls())));
         redisTemplate.expire(redisKey, 45, TimeUnit.MINUTES);
 
-        logRepository.save(YachtGameLog.builder().gameId(gameId).gameType(GameType.YACHT).nickname(userNickname).action(LogAction.ROLL)
-                .diceValues(Arrays.stream(dice).boxed().toList()).timestamp(LocalDateTime.now()).build());
+        logRepository.save(Objects.requireNonNull(YachtGameLog.builder().gameId(gameId).gameType(GameType.YACHT).nickname(userNickname).action(LogAction.ROLL)
+                .diceValues(Arrays.stream(dice).boxed().toList()).timestamp(LocalDateTime.now()).build()));
 
         startTurnTimer(gameId);
 
@@ -174,7 +175,7 @@ public class YachtService implements GameEngine {
     }
 
     @Transactional
-    public void recordScore(Long gameId, String nickname, YachtCategory category) {
+    public void recordScore(@NonNull Long gameId, String nickname, YachtCategory category) {
         YachtGame game = yachtGameRepository.findById(gameId).orElseThrow();
             
         if (!game.getTurnNickname().equals(nickname)) throw new IllegalStateException("당신의 턴이 아닙니다.");
@@ -190,8 +191,8 @@ public class YachtService implements GameEngine {
         clearTurnTimer(gameId);
         endTurn(game);
 
-        logRepository.save(YachtGameLog.builder().gameId(gameId).gameType(GameType.YACHT).nickname(nickname).action(LogAction.RECORD)
-                .category(category).diceValues(Arrays.stream(dice).boxed().toList()).timestamp(LocalDateTime.now()).build());
+        logRepository.save(Objects.requireNonNull(YachtGameLog.builder().gameId(gameId).gameType(GameType.YACHT).nickname(nickname).action(LogAction.RECORD)
+                .category(category).diceValues(Arrays.stream(dice).boxed().toList()).timestamp(LocalDateTime.now()).build()));
 
         List<YachtScoreCard> allCards = scoreCardRepository.findByYachtGameId(gameId);
         boolean finished = isGameFinished(allCards);
@@ -201,11 +202,11 @@ public class YachtService implements GameEngine {
 
             YachtResultResponse finalResult = getFinalResult(gameId);
 
-            messagingTemplate.convertAndSend("/topic/game/YACHT/" + gameId, YachtEvent.builder()
+            messagingTemplate.convertAndSend("/topic/game/YACHT/" + gameId, Objects.requireNonNull(YachtEvent.builder()
                     .type(YachtEvent.EventType.GAME_OVER)
                     .sender(nickname)
                     .data(finalResult) 
-                    .build());
+                    .build()));
         } else {
             startTurnTimer(gameId);
 
@@ -256,42 +257,42 @@ public class YachtService implements GameEngine {
         );
 
         // 방 및 유저 세션 초기화
-        GameRoom room = game.getGameRoom();
-        if (room != null) {
-            room.backToWaiting();
-            gameRoomRepository.save(room);
+        GameRoom room = Optional.ofNullable(game.getGameRoom())
+            .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND, "방을 찾을 수 없습니다."));
+        
+        room.backToWaiting();
+        gameRoomRepository.save(room);
 
-            String readyKey = String.format("room:%d:ready", room.getId());
+        String readyKey = String.format("room:%d:ready", room.getId());
+        
+        for (YachtScoreCard card : cards) {
+            String nickname = card.getNickname();
             
-            for (YachtScoreCard card : cards) {
-                String nickname = card.getNickname();
-                
-                // [중요] 1. 유저의 위치 정보를 다시 '방 번호'로 복구
-                // 게임 ID로 바뀌어 있던 유저의 상태를 다시 방 번호로 돌려줘야 AuthProvider 가드를 통과합니다.
-                redisTemplate.opsForValue().set("user_at_room:" + nickname, String.valueOf(room.getId()), 24, TimeUnit.HOURS);
-                
-                // 2. 준비 상태 초기화
-                redisTemplate.opsForHash().put(readyKey, nickname, "false");
-            }
+            // [중요] 1. 유저의 위치 정보를 다시 '방 번호'로 복구
+            // 게임 ID로 바뀌어 있던 유저의 상태를 다시 방 번호로 돌려줘야 AuthProvider 가드를 통과합니다.
+            redisTemplate.opsForValue().set("user_at_room:" + nickname, Objects.requireNonNull(String.valueOf(room.getId())), 24, TimeUnit.HOURS);
+            
+            // 2. 준비 상태 초기화
+            redisTemplate.opsForHash().put(Objects.requireNonNull(readyKey), Objects.requireNonNull(nickname), "false");
         }
 
-        logRepository.save(YachtGameLog.builder().gameId(game.getId()).gameType(GameType.YACHT).action(LogAction.GAME_END)
+        logRepository.save(Objects.requireNonNull(YachtGameLog.builder().gameId(game.getId()).gameType(GameType.YACHT).action(LogAction.GAME_END)
                 .nickname(winnerNickname).diceValues(List.of(p1.getTotalScore(), p2.getTotalScore()))
-                .timestamp(LocalDateTime.now()).build());
+                .timestamp(LocalDateTime.now()).build()));
 
         redisTemplate.delete(GAME_STATUS_KEY + game.getId());
         redisTemplate.delete("yacht:timer:" + game.getId());;
 
-        messagingTemplate.convertAndSend("/topic/game/YACHT/" + game.getId(), YachtEvent.builder()
+        messagingTemplate.convertAndSend("/topic/game/YACHT/" + game.getId(), Objects.requireNonNull(YachtEvent.builder()
             .type(YachtEvent.EventType.GAME_OVER)
             .sender("SYSTEM")
             .roomId(room.getId())
             .data(getFinalResult(game.getId())) 
-            .build());
+            .build()));
     }
 
     @Transactional
-    public void handleTimeout(Long gameId) {
+    public void handleTimeout(@NonNull Long gameId) {
         YachtGame game = yachtGameRepository.findById(gameId)
                 .orElseThrow(() -> new IllegalArgumentException("게임을 찾을 수 없습니다."));
         
@@ -312,14 +313,14 @@ public class YachtService implements GameEngine {
         updateTotalAndBonus(card);
 
         // MongoDB에 타임아웃 로그 기록
-        logRepository.save(YachtGameLog.builder()
+        logRepository.save(Objects.requireNonNull(YachtGameLog.builder()
                 .gameId(gameId)
                 .gameType(GameType.YACHT)
                 .nickname(currentTurn)
                 .action(LogAction.TIMEOUT_AUTO_RECORD)
                 .category(autoCategory)
                 .timestamp(LocalDateTime.now())
-                .build());
+                .build()));
 
         // 턴 종료 처리
         endTurn(game);

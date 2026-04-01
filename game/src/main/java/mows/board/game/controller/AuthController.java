@@ -1,5 +1,6 @@
 package mows.board.game.controller;
 
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import org.springframework.data.redis.core.RedisTemplate;
@@ -7,6 +8,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -76,7 +78,7 @@ public class AuthController {
     // 인증 번호 발송
     @PostMapping("/email-request")
     public ResponseEntity<String> requestEmailAuth(@Valid @RequestBody EmailRequest request) {
-        emailService.sendVerificationEmail(request.getEmail());
+        emailService.sendVerificationEmail(Objects.requireNonNull(request.getEmail()));
         return ResponseEntity.ok("인증 번호가 발송되었습니다.");
     }
 
@@ -105,13 +107,15 @@ public class AuthController {
         String accessToken = tokenProvider.createToken(user.getEmail());
         String refreshToken = tokenProvider.createRefreshToken(user.getEmail());
 
-        // 3. Redis에 Refresh Token 저장 (보통 14일 권장)
-        redisTemplate.opsForValue().set(
-            "RT:" + dto.getEmail(), 
-            refreshToken, 
-            14, TimeUnit.DAYS
-        );
-            
+        if (refreshToken != null) {
+             // 3. Redis에 Refresh Token 저장 (보통 14일 권장)
+            redisTemplate.opsForValue().set(
+                "RT:" + dto.getEmail(), 
+                refreshToken, 
+                14, TimeUnit.DAYS
+            );
+        }
+        
         // 4. 쿠키 설정 (Access Token: 1시간, Refresh Token: 14일)
         ResponseCookie accessCookie = createAuthCookie("accessToken", accessToken, 3600);
         ResponseCookie refreshCookie = createAuthCookie("refreshToken", refreshToken, 3600 * 24 * 14);
@@ -151,7 +155,7 @@ public class AuthController {
         return ResponseEntity.ok("로그아웃 되었습니다.");
     }
 
-    private ResponseCookie createAuthCookie(String name, String value, long maxAge) {
+    private ResponseCookie createAuthCookie(@NonNull String name, String value, long maxAge) {
         return ResponseCookie.from(name, value)
                 .domain("walrung.com")
                 .path("/")

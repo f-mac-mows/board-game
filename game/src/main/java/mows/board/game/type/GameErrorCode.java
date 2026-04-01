@@ -10,8 +10,10 @@ public enum GameErrorCode {
     INVALID_ARGUMENT("COMMON_1001", "유효하지 않은 인자값입니다."),
     INVALID_STATE("COMMON_1002", "부적절한 게임 상태입니다."),
     DATA_NOT_FOUND("COMMON_1003", "데이터를 찾을 수 없습니다."),
-    BLACKLISTED_EMAIL("ERR_003", "사용할 수 없는 이메일입니다."),
     USER_NOT_FOUND("ERR_001", "유저를 찾을 수 없습니다."),
+    SESSION_NOT_FOUND("ERR_002", "세션을 찾을 수 없습니다."),
+    BLACKLISTED_EMAIL("ERR_003", "사용할 수 없는 이메일입니다."),
+    UNAUTHORIZED("ERR_004", "권한이 없습니다."),
 
     // 요트다이스 전용 (2000번대)
     NOT_YOUR_TURN("YACHT_2001", "현재 당신의 차례가 아닙니다."),

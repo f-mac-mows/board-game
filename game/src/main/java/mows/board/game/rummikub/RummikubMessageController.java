@@ -1,5 +1,8 @@
 package mows.board.game.rummikub;
 
+import java.util.Map;
+import java.util.Optional;
+
 import org.springframework.messaging.handler.annotation.DestinationVariable;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
@@ -28,14 +31,27 @@ public class RummikubMessageController {
     }
 
     private String getNickname(StompHeaderAccessor accessor) {
-        String nickname = (String) accessor.getSessionAttributes().get("nickname");
+        // 1. 세션 속성을 가져오되, null이면 빈 맵을 기본값으로 사용하거나 에러 처리
+        Map<String, Object> sessionAttributes = Optional.ofNullable(accessor.getSessionAttributes())
+                .orElseThrow(() -> new GameException(GameErrorCode.SESSION_NOT_FOUND));
+
+        // 2. 닉네임 확인 및 없을 경우 DB 조회 후 세션 저장
+        String nickname = (String) sessionAttributes.get("nickname");
+
         if (nickname == null) {
-            String email = accessor.getUser().getName();
+            // 3. User 객체 및 Email null 체크 추가
+            String email = Optional.ofNullable(accessor.getUser())
+                    .map(java.security.Principal::getName)
+                    .orElseThrow(() -> new GameException(GameErrorCode.UNAUTHORIZED));
+
             nickname = userRepository.findByEmail(email)
                     .orElseThrow(() -> new GameException(GameErrorCode.USER_NOT_FOUND))
                     .getNickname();
-            accessor.getSessionAttributes().put("nickname", nickname);
+
+            // 4. 세션에 다시 저장 (위에서 sessionAttributes가 null이 아님을 보장함)
+            sessionAttributes.put("nickname", nickname);
         }
+        
         return nickname;
     }
 }

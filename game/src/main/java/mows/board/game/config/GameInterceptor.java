@@ -4,7 +4,9 @@ import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.stereotype.Component;
 
+import java.util.Map;
 
+import org.springframework.lang.NonNull;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -23,48 +25,56 @@ public class GameInterceptor implements ChannelInterceptor{
     private final UserRepository userRepository;
 
     @Override
-    public Message<?> preSend(Message<?> message, MessageChannel channel) {
+    public Message<?> preSend(@NonNull Message<?> message,@NonNull MessageChannel channel) {
         StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
+        if (accessor == null) return message;
 
-        if (StompCommand.CONNECT.equals(accessor.getCommand())) {
-            String token = accessor.getFirstNativeHeader("Authorization");
-            if (token != null && token.startsWith("Bearer ")) {
-                token = token.substring(7);
-                if (jwtTokenProvider.validateToken(token)) {
-                    String email = jwtTokenProvider.getEmail(token);
+        Map<String, Object> sessionAttributes = accessor.getSessionAttributes();
+        if (sessionAttributes != null) {
 
-                    User user = userRepository.findByEmail(email).orElse(null);
+            if (StompCommand.CONNECT.equals(accessor.getCommand())) {
+                String token = accessor.getFirstNativeHeader("Authorization");
+
+                if (token != null && token.startsWith("Bearer ")) {
+                    token = token.substring(7);
                     
-                    if (user != null) {
-                        // Principal은 가장 확실한 식별자인 email로 설정
-                        accessor.setUser(() -> email); 
-                        accessor.getSessionAttributes().put("email", email);
-                        accessor.getSessionAttributes().put("nickname", user.getNickname());
+                    if (jwtTokenProvider.validateToken(token)) {
+                        String email = jwtTokenProvider.getEmail(token);
+
+                        User user = userRepository.findByEmail(email).orElse(null);
+                        
+                        if (user != null) {
+                            // Principal은 가장 확실한 식별자인 email로 설정
+                            accessor.setUser(() -> email); 
+                            sessionAttributes.put("email", email);
+                            sessionAttributes.put("nickname", user.getNickname());
+                        }
+                    } else {
+                        throw new AccessDeniedException("유효하지 않은 토큰입니다.");
                     }
-                } else {
-                    throw new AccessDeniedException("유효하지 않은 토큰입니다.");
+                }
+            }
+
+            else if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
+                String[] gameInfo = extractGameInfo(accessor.getDestination());
+                
+                if (gameInfo != null ) {
+                    sessionAttributes.put("gameType", gameInfo[0]);
+                    sessionAttributes.put("gameId", gameInfo[1]);
+                }
+
+                if (accessor.getUser() != null) {
+                    sessionAttributes.put("email", accessor.getUser());
+                }
+                
+                // CONNECT 시점에 넣어둔 nickname을 가져와서 재할당
+                String nickname = (String) sessionAttributes.get("nickname");
+                if (nickname != null) {
+                    sessionAttributes.put("nickname", nickname);
                 }
             }
         }
-
-        else if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
-            String[] gameInfo = extractGameInfo(accessor.getDestination());
-            
-            if (gameInfo != null) {
-                accessor.getSessionAttributes().put("gameType", gameInfo[0]);
-                accessor.getSessionAttributes().put("gameId", gameInfo[1]);
-            }
-
-            if (accessor.getUser() != null) {
-                accessor.getSessionAttributes().put("email", accessor.getUser());
-            }
-            
-            // CONNECT 시점에 넣어둔 nickname을 가져와서 재할당
-            String nickname = (String) accessor.getSessionAttributes().get("nickname");
-            if (nickname != null) {
-                accessor.getSessionAttributes().put("nickname", nickname);
-            }
-        }
+        
 
         return message;
     }

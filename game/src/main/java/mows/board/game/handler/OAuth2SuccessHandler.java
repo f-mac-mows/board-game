@@ -1,6 +1,7 @@
 package mows.board.game.handler;
 
 import java.io.IOException;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
@@ -10,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
+import org.springframework.lang.NonNull;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import jakarta.servlet.http.HttpServletRequest;
@@ -41,7 +43,7 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
 
         User user = userRepository.findByEmail(email).orElseThrow();
         
-        questService.getDailyQuests(user.getId());
+        questService.getDailyQuests(Objects.requireNonNull(user.getId()));
 
         if (user.isFirstLoginToday()) {
             System.out.println("✅ 오늘 첫 로그인 확인: 퀘스트 업데이트 시도");
@@ -52,11 +54,13 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         String accessToken = jwtTokenProvider.createToken(email);
         String refreshToken = jwtTokenProvider.createRefreshToken(email);
         
-        redisTemplate.opsForValue().set(
-            "RT:" + email, 
-            refreshToken, 
-            14, TimeUnit.DAYS
-        );
+        if (refreshToken != null) {
+            redisTemplate.opsForValue().set(
+                "RT:" + email, 
+                refreshToken, 
+                14, TimeUnit.DAYS
+            );
+        }
 
         // 1. 쿠키 생성 (SameSite "None"과 Secure 설정 필수)
         // workers.dev와 api.walrung.com은 도메인이 다르므로 domain 설정을 생략하거나 
@@ -78,7 +82,7 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
     }
 
     // 쿠키 생성 메서드 수정 (domain 인자 추가)
-    private ResponseCookie createCookie(String name, String value, long maxAge, String domain) {
+    private ResponseCookie createCookie(@NonNull String name, String value, long maxAge, String domain) {
         ResponseCookie.ResponseCookieBuilder builder = ResponseCookie.from(name, value)
                 .path("/")
                 .httpOnly(true)

@@ -2,7 +2,9 @@ package mows.board.game.service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
+import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,7 +40,7 @@ public class GameHistoryService {
                 .winnerId(winnerId)
                 .gameDetail(detail)
                 .build();
-        gameHistoryRepository.save(history);
+        gameHistoryRepository.save(Objects.requireNonNull(history));
     }
 
     /**
@@ -50,7 +52,7 @@ public class GameHistoryService {
     }
 
     @Transactional
-    public void processDoubleReward(String id, Long userId) {
+    public void processDoubleReward(@NonNull String id, @NonNull Long userId) {
         // 1. 전적 데이터 조회
         GameHistory history = gameHistoryRepository.findById(id)
                 .orElseThrow(() -> new GameException(GameErrorCode.DATA_NOT_FOUND));
@@ -69,9 +71,9 @@ public class GameHistoryService {
         gameHistoryRepository.save(history);
     }
 
-    private void applyBonusRewards(Long userId, GameHistory history) {
+    private void applyBonusRewards(@NonNull Long userId, GameHistory history) {
         User user = userRepository.findById(userId).orElseThrow();
-        GameMaster master = masterDataService.getGameSetting(history.getGameType());
+        GameMaster master = masterDataService.getGameSetting(Objects.requireNonNull(history.getGameType()));
 
         // 예: 승리자라면 승리 보상을 한 번 더, 아니라면 패배 보상을 한 번 더 주는 정책
         boolean isWinner = userId.equals(history.getWinnerId());
