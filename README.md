@@ -5,9 +5,8 @@
 🔗 **Live Demo:** [https://walrung.com](https://walrung.com) *(현재 Frontend 활성화)*
 
 ## 🎬 Core Gameplay Demo
-*(여기에 플레이 영상 GIF 또는 유튜브 미등록 링크를 1~2개 추가해 주세요. 예: 실시간 좌표 동기화, 타임아웃 패널티 복구 장면)*
-- **Rummikub:** 실시간 타일 드래그 동기화 및 턴 타임아웃 시 보드판 스냅샷 롤백 데모
-- **Yacht Dice:** 실시간 턴 마스터 제어 및 스코어 매트릭스 동기화 데모
+https://github.com/user-attachments/assets/42e2a080-33a0-4c34-b164-e73c5e10964f
+
 
 ---
 
